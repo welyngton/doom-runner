@@ -1,0 +1,499 @@
+import type { BossId, MonsterId, WeaponId } from '../core/catalog';
+import { Rng } from '../core/rng';
+import { clay, Clay, glow, type Material } from './clay';
+import { bitmap, pack, type Bitmap } from './pixels';
+
+const SKIN = clay([0x2a120a, 0x7a4428, 0xc08058, 0xf0bc90]);
+const HAIR = clay([0x140a04, 0x3e240e, 0x6e4520]);
+const ARMOR = clay([0x08120a, 0x1f4426, 0x3f7a42, 0x86c47c], 0.08);
+const PANTS = clay([0x14120c, 0x45402c, 0x6f6848, 0x968e68]);
+const BOOT = clay([0x080808, 0x262422, 0x4c4844]);
+const GUN = clay([0x060708, 0x26292c, 0x55595e, 0xa8adb2], 0.05);
+const WOODEN = clay([0x1a0d04, 0x5a3516, 0x945f2c]);
+const HORN = clay([0x2c2418, 0x8a7a5c, 0xe8dcb8], 0.05);
+const TOOTH = clay([0x6a6048, 0xe0d8b8, 0xfffff0], 0.03);
+const HIDE = clay([0x1a0d06, 0x573820, 0x94683e, 0xcf9f68], 0.18);
+const RAGS = clay([0x10110c, 0x3a3a28, 0x5f5d40, 0x84805c], 0.16);
+const ZOMBIE = clay([0x181c10, 0x55603a, 0x8f9a66, 0xc4cc98], 0.16);
+const PINK = clay([0x2a0a0c, 0x853a3c, 0xc7716a, 0xf2b0a0], 0.16);
+const ORB = clay([0x140620, 0x44206a, 0x7a42a8, 0xbe8ae0], 0.14);
+const BARON = clay([0x2a0606, 0x842018, 0xc8483a, 0xf49a80], 0.15);
+const FUR = clay([0x0c0604, 0x33201a, 0x5c4034], 0.22);
+const CHROME = clay([0x0a0e14, 0x3c4a5a, 0x8596a6, 0xf0f8ff], 0.05);
+const IRON = clay([0x0c0c0e, 0x3a3b40, 0x6c6e74, 0xb4b6ba], 0.1);
+const OCHRE = clay([0x201004, 0x6e3f16, 0xb0752f, 0xe6b468], 0.18);
+const BLOODY = clay([0x240000, 0x7a0808, 0xc01c14, 0xf06a50], 0.12);
+const ABYSS = clay([0x100204, 0x4a0a12, 0x8e1a20, 0xe05540], 0.18);
+const BONE = clay([0x2a2018, 0x86765c, 0xd4c6a4, 0xfff8e0], 0.1);
+const MOUTH = clay([0x100000, 0x300404, 0x5a0c0c], 0.05);
+const RED_EYE = glow(0xff3010);
+const YELLOW_EYE = glow(0xffe040);
+const GREEN_EYE = glow(0x60ff70);
+
+export type MonsterFrame = 'walk0' | 'walk1' | 'attack' | 'pain' | 'die0' | 'die1' | 'die2';
+export type FrameSet = Record<MonsterFrame, Bitmap>;
+
+interface Pose { swing: number; attack: boolean; pain: boolean }
+
+const POSES: Record<'walk0' | 'walk1' | 'attack' | 'pain', Pose> = {
+  walk0: { swing: 1, attack: false, pain: false },
+  walk1: { swing: -1, attack: false, pain: false },
+  attack: { swing: 0.3, attack: true, pain: false },
+  pain: { swing: -0.4, attack: false, pain: true },
+};
+
+interface Body {
+  /** Escala geral sobre um corpo de 60 pixels de altura. */
+  k: number;
+  bulk: number;
+  leg: Material;
+  shin: Material;
+  foot: Material;
+  torso: Material;
+  arm: Material;
+  hand: Material;
+  head: Material;
+  headSize?: number;
+  hunch?: number;
+}
+
+/** Corpo bípede comum a zumbis, demônios e chefes. Devolve pontos de encaixe dos detalhes. */
+function biped(c: Clay, b: Body, p: Pose): { head: [number, number, number]; r: number; hands: [number, number, number][]; chest: number } {
+  const k = b.k, w = b.bulk * k, sw = p.swing, lean = (p.pain ? -3 : b.hunch ?? 0) * k;
+  for (const side of [-1, 1]) {
+    const z = side * sw * 5 * k, lift = Math.max(0, side * sw) * 2.5 * k;
+    const hip: [number, number, number] = [side * 4.6 * w, 25 * k, 0];
+    const knee: [number, number, number] = [side * 5.6 * w, 14 * k + lift, z * 0.7 + 1.5 * k];
+    const ankle: [number, number, number] = [side * 5.4 * w, 4 * k + lift, z];
+    c.limb(hip, 4.6 * w, knee, 3.4 * w, b.leg).limb(knee, 3.2 * w, ankle, 2.4 * w, b.shin);
+    c.ball(ankle[0] + side * 0.6 * k, 2.6 * k + lift, z + 1.8 * k, [3.4 * w, 2.6 * k, 4.8 * w], b.foot);
+  }
+  c.ball(0, 27 * k, 0, [7.6 * w, 5 * k, 5 * w], b.leg);
+  c.ball(0, 33 * k, lean * 0.4, [7.2 * w, 6 * k, 5 * w], b.torso);
+  c.ball(0, 41 * k, lean * 0.8, [9.4 * w, 7 * k, 6 * w], b.torso);
+  c.ball(-4.4 * w, 42.5 * k, 3 * w + lean, [4.6 * w, 3.8 * k, 3.4 * w], b.torso).ball(4.4 * w, 42.5 * k, 3 * w + lean, [4.6 * w, 3.8 * k, 3.4 * w], b.torso);
+  const hands: [number, number, number][] = [];
+  for (const side of [-1, 1]) {
+    const shoulder: [number, number, number] = [side * 10.2 * w, 44 * k, lean];
+    const up = p.attack && side > 0, wide = p.pain ? 4 * k : 0;
+    const elbow: [number, number, number] = [side * (13 * w + wide), (up ? 47 : 35) * k + wide, (up ? 2 : side * sw * 2.4) * k + lean];
+    const hand: [number, number, number] = up
+      ? [side * 13 * w, 57 * k, 6 * k]
+      : [side * (13 * w + wide * 1.6), 27 * k + wide, (5 + side * -sw * 2.4) * k + lean];
+    c.ball(...shoulder, 4.3 * w, b.arm).limb(shoulder, 3.6 * w, elbow, 2.8 * w, b.arm).limb(elbow, 2.8 * w, hand, 2.2 * w, b.arm).ball(...hand, 2.7 * w, b.hand);
+    hands.push(hand);
+  }
+  const r = (b.headSize ?? 5.2) * k;
+  const head: [number, number, number] = [p.pain ? -2 * k : 0, 50 * k + r * 0.75 - Math.max(0, lean) * 0.5, lean * 1.3 + 1.5 * k];
+  c.limb([0, 47 * k, lean], 3 * w, head, r * 0.6, b.head).ball(...head, [r * 0.92, r * 1.12, r], b.head);
+  return { head, r, hands, chest: 42 * k };
+}
+
+type Painter = (p: Pose) => Clay;
+
+function face(c: Clay, h: [number, number, number], r: number, eye: Material, p: Pose, teeth = true): void {
+  for (const s of [-1, 1]) c.ball(h[0] + s * r * 0.4, h[1] + r * 0.16, h[2] + r * 0.86, Math.max(0.8, r * 0.19), eye);
+  c.ball(h[0], h[1] - r * 0.5, h[2] + r * 0.62, [r * 0.5, r * (p.attack || p.pain ? 0.42 : 0.24), r * 0.4], MOUTH);
+  if (teeth) for (const s of [-0.3, 0, 0.3]) c.ball(h[0] + s * r, h[1] - r * 0.34, h[2] + r * 1.02, Math.max(0.6, r * 0.12), TOOTH);
+}
+
+function horns(c: Clay, h: [number, number, number], r: number, spread: number, rise: number, m = HORN): void {
+  for (const s of [-1, 1]) {
+    const base: [number, number, number] = [h[0] + s * r * 0.6, h[1] + r * 0.65, h[2]];
+    const mid: [number, number, number] = [h[0] + s * spread, h[1] + r * 0.8 + rise * 0.3, h[2] + 0.5];
+    c.limb(base, r * 0.32, mid, r * 0.24, m).limb(mid, r * 0.24, [h[0] + s * spread * 1.05, h[1] + r * 0.8 + rise, h[2] + 1.5], 0.5, m);
+  }
+}
+
+const zombie: Painter = (p) => {
+  const c = new Clay(56, 64);
+  const { head, r, hands } = biped(c, { k: 0.98, bulk: 0.94, leg: PANTS, shin: PANTS, foot: BOOT, torso: RAGS, arm: ZOMBIE, hand: ZOMBIE, head: ZOMBIE, hunch: 2 }, p);
+  face(c, head, r, RED_EYE, p);
+  c.ball(3, 38, 6, [3, 4, 2], BLOODY).ball(head[0] - 3, head[1] + 4, head[2] + 1, [2.6, 2, 2.6], BLOODY);
+  c.limb([hands[0][0] + 3, 30, 9], 1.8, [hands[1][0] - 3, 32, 10], 1.4, GUN);
+  return c;
+};
+
+const imp: Painter = (p) => {
+  const c = new Clay(60, 66);
+  const { head, r, hands } = biped(c, { k: 0.98, bulk: 1, leg: HIDE, shin: HIDE, foot: HIDE, torso: HIDE, arm: HIDE, hand: HIDE, head: HIDE, hunch: 3 }, p);
+  face(c, head, r, YELLOW_EYE, p);
+  for (const s of [-1, 1]) {
+    c.limb([s * 11, 47, 2], 1.6, [s * 17, 53, 3], 0.5, HORN).limb([s * 13, 38, 0], 1.3, [s * 19, 41, 0], 0.5, HORN);
+    c.limb([s * 6, 16, 4], 1.2, [s * 9, 19, 8], 0.5, HORN);
+  }
+  if (p.attack) c.ball(hands[1][0], hands[1][1] + 2, hands[1][2] + 2, 5, glow(0xff8a18)).ball(hands[1][0], hands[1][1] + 2, hands[1][2] + 5, 3, glow(0xfff0a0));
+  return c;
+};
+
+const brute: Painter = (p) => {
+  const c = new Clay(68, 62);
+  for (const s of [-1, 1]) {
+    const z = s * p.swing * 5, lift = Math.max(0, s * p.swing) * 3;
+    c.limb([s * 9, 24, 0], 7.5, [s * 12, 13 + lift, z + 3], 5, PINK).limb([s * 12, 13 + lift, z + 3], 4.6, [s * 11, 4 + lift, z], 3.4, PINK);
+    c.ball(s * 11.5, 3 + lift, z + 3, [5, 3, 6], HORN);
+    c.limb([s * 17, 38, 4], 5, [s * 23, 28, 9], 3.4, PINK).limb([s * 23, 28, 9], 3.2, [s * 19, 21, 15], 2.4, PINK).ball(s * 19, 20, 16, 3, HORN);
+  }
+  c.ball(0, 34, 0, [18, 16, 13], PINK).ball(0, 40, 6, [15, 13, 12], PINK);
+  const open = p.attack || p.pain ? 9 : 6.5;
+  c.ball(0, 34, 14, [10.5, open, 5], MOUTH);
+  for (let i = -3; i <= 3; i++) {
+    c.limb([i * 2.8, 34 + open * 0.95 - Math.abs(i) * 0.7, 18.6], 1.3, [i * 2.8, 34 + open * 0.3, 19.6], 0.5, TOOTH);
+    c.limb([i * 2.8, 34 - open * 0.95 + Math.abs(i) * 0.7, 18.6], 1.3, [i * 2.8, 34 - open * 0.3, 19.6], 0.5, TOOTH);
+  }
+  for (const s of [-1, 1]) c.ball(s * 6.5, 47.5, 16.4, 1.7, YELLOW_EYE).limb([s * 11, 50, 5], 3, [s * 18, 58, 8], 0.7, HORN);
+  return c;
+};
+
+const skull: Painter = (p) => {
+  const c = new Clay(52, 54);
+  const rng = new Rng(p.swing > 0 ? 5 : 9);
+  for (let i = 0; i < 20; i++) {
+    const a = rng.range(-1.1, 1.1), up = rng.range(14, 31) * Math.cos(a);
+    const x = Math.sin(a) * 18;
+    c.limb([x * 0.7, 20, -8], 4.6, [x * 1.1 + rng.range(-3, 3), 20 + up, -11], 0.8, glow([0xd02c08, 0xff7a10, 0xffc838][i % 3]));
+  }
+  c.ball(0, 23, 0, [13, 13, 12], BONE).ball(0, 11, 4, [8.5, 7, 7], BONE);
+  for (const s of [-1, 1]) {
+    c.ball(s * 5, 22, 9.6, [4, 4.4, 4], MOUTH).ball(s * 5, 22, 12, 1.9, RED_EYE);
+    c.limb([s * 10, 31, 2], 3, [s * 19, 38, 5], 0.8, HORN);
+  }
+  c.ball(0, 15.5, 11, [1.7, 2.4, 1.8], MOUTH);
+  c.ball(0, p.attack ? 7 : 9, 9.4, [6, 3.4, 3], MOUTH);
+  for (let i = -2; i <= 2; i++) c.ball(i * 2.2, 11, 12, [1, 1.6, 1], TOOTH).ball(i * 2.2, 6.4, 11.4, [1, 1.4, 1], TOOTH);
+  return c;
+};
+
+const orb: Painter = (p) => {
+  const c = new Clay(68, 66);
+  c.ball(0, 32, 0, [24, 24, 22], ORB);
+  c.ball(0, 41, 19, [9, 8, 5], BONE).ball(0, 41, 22, [5, 5.4, 4], glow(0x30d050)).ball(0, 41, 25, [2, 3.6, 2], MOUTH);
+  const open = p.attack ? 9 : 6;
+  c.ball(0, 22, 17, [15, open, 6], MOUTH);
+  if (p.attack) c.ball(0, 22, 20, [7, 6, 4], glow(0xff8a18)).ball(0, 22, 22, [4, 3.4, 3], glow(0xfff0a0));
+  for (let i = -4; i <= 4; i++) {
+    c.limb([i * 3, 22 + open * 0.9 - Math.abs(i) * 0.7, 21.6], 1.4, [i * 3, 22 + open * 0.2, 22.6], 0.5, TOOTH);
+    c.limb([i * 3, 22 - open * 0.9 + Math.abs(i) * 0.7, 21.6], 1.4, [i * 3, 22 - open * 0.2, 22.6], 0.5, TOOTH);
+  }
+  for (const s of [-1, 1]) c.limb([s * 14, 50, 2], 3.6, [s * (24 + p.swing), 60, 5], 0.7, HORN).limb([s * 22, 26, 2], 2.8, [s * 30, 18 - p.swing, 5], 0.7, HORN);
+  c.limb([0, 54, 0], 3.2, [0, 63, 2], 0.7, HORN);
+  return c;
+};
+
+const baron: Painter = (p) => {
+  const c = new Clay(80, 88);
+  const { head, r, hands } = biped(c, { k: 1.26, bulk: 1.12, leg: FUR, shin: FUR, foot: HORN, torso: BARON, arm: BARON, hand: BARON, head: BARON }, p);
+  face(c, head, r, GREEN_EYE, p);
+  horns(c, head, r, 12, 11);
+  if (p.attack) c.ball(hands[1][0], hands[1][1] + 1, hands[1][2] + 3, 6, glow(0x38c840)).ball(hands[1][0], hands[1][1] + 1, hands[1][2] + 6, 3.6, glow(0xe0ffc0));
+  return c;
+};
+
+const butcher: Painter = (p) => {
+  const c = new Clay(108, 104);
+  const { head, r, hands } = biped(c, { k: 1.5, bulk: 1.3, leg: PANTS, shin: PINK, foot: BOOT, torso: PINK, arm: PINK, hand: PINK, head: PINK, headSize: 5.6 }, p);
+  face(c, head, r, RED_EYE, p);
+  horns(c, head, r, 11, 6);
+  c.ball(0, 48, 5, [15, 13, 12], PINK).ball(0, 44, 10, [12, 15, 8.6], RAGS);
+  c.ball(-4, 46, 17.6, [4, 6, 1.6], BLOODY).ball(5, 39, 17, [3, 5, 1.8], BLOODY);
+  // Cutelo gigante.
+  const [hx, hy, hz] = hands[1];
+  c.limb([hx, hy - 5, hz + 2], 2, [hx, hy + 6, hz + 2], 2, WOODEN);
+  for (let i = 0; i < 9; i++) c.limb([hx - 3, hy + 8 + i * 1.7, hz + 2], 1.4, [hx + 9, hy + 8 + i * 1.7, hz + 2], 1, i > 6 ? BLOODY : CHROME);
+  return c;
+};
+
+const tyrant: Painter = (p) => {
+  const c = new Clay(116, 110);
+  const { head, r, hands } = biped(c, { k: 1.58, bulk: 1.24, leg: FUR, shin: IRON, foot: IRON, torso: OCHRE, arm: OCHRE, hand: OCHRE, head: OCHRE }, p);
+  face(c, head, r, RED_EYE, p);
+  horns(c, head, r, 15, 13);
+  c.ball(0, 50, 5, [9, 8, 8], IRON).ball(0, 50, 12.6, 3, p.attack ? glow(0xffe080) : glow(0xd02010));
+  for (const s of [-1, 1]) c.ball(s * 20, 71, 0, [8, 6.4, 8], IRON).limb([s * 21, 75, 1], 2, [s * 25, 84, 2], 0.6, HORN);
+  // Braço-canhão.
+  const [hx, hy, hz] = hands[0];
+  c.limb([hx, hy + 9, hz], 6, [hx, hy - 3, hz + 7], 6.8, IRON).ball(hx, hy - 4, hz + 12, 4.6, p.attack ? glow(0xff9020) : MOUTH);
+  return c;
+};
+
+const widow: Painter = (p) => {
+  const c = new Clay(136, 96);
+  for (const s of [-1, 1]) {
+    [[30, 14], [44, 4], [52, -8]].forEach(([reach, z], i) => {
+      const lift = Math.max(0, (i % 2 ? 1 : -1) * s * p.swing) * 6;
+      const knee: [number, number, number] = [s * reach * 0.72, 50 - i * 2 + lift, z];
+      c.limb([s * 14, 36, 0], 4.4, knee, 3.2, CHROME).ball(...knee, 4.4, IRON).limb(knee, 3, [s * reach * 1.12, 3 + lift, z + 4], 1.2, CHROME);
+    });
+    c.limb([s * 9, 28, 14], 3, [s * 9, 25, 26], 3, GUN).ball(s * 9, 24.6, 28, 2.4, p.attack ? glow(0xffd050) : MOUTH);
+  }
+  c.ball(0, 36, 0, [21, 11, 17], IRON).ball(0, 32, 12, [13, 7, 8], CHROME);
+  c.ball(0, 56, 0, [21, 19, 18], PINK);
+  const brain = new Rng(77);
+  for (let i = 0; i < 30; i++) {
+    const a = brain.range(0, Math.PI), b = brain.range(0.25, 1.4);
+    c.ball(Math.cos(a) * 19 * Math.cos(b * 0.7), 57 + Math.sin(b) * 17, Math.sin(a) * 15 * Math.cos(b * 0.7), 4.6, i % 3 ? PINK : BARON);
+  }
+  for (const s of [-1, 1]) c.ball(s * 7, 53, 16.6, [4, 3.4, 3], MOUTH).ball(s * 7, 53, 19, 2, p.pain ? YELLOW_EYE : RED_EYE);
+  c.ball(0, 44, 16, [9, p.attack || p.pain ? 5 : 3, 3], MOUTH);
+  for (let i = -3; i <= 3; i++) c.limb([i * 2.5, 47, 18.6], 1.2, [i * 2.5, 43.6, 19], 0.5, TOOTH);
+  return c;
+};
+
+const overlord: Painter = (p) => {
+  const c = new Clay(144, 124);
+  // Asas.
+  for (const s of [-1, 1]) {
+    const flap = p.swing * 4;
+    const joint: [number, number, number] = [s * 42, 104 + flap, -12];
+    c.limb([s * 12, 74, -8], 3.4, joint, 2.6, FUR);
+    for (let i = 0; i < 5; i++) {
+      const tip: [number, number, number] = [s * (66 - i * 10), 74 - i * 9 + flap * 0.6, -14];
+      c.limb(joint, 2, tip, 0.8, FUR);
+      for (let j = 1; j < 9; j++) {
+        const t = j / 9;
+        c.limb([joint[0] + (tip[0] - joint[0]) * t, joint[1] + (tip[1] - joint[1]) * t, -15], 2.8, [s * (56 - i * 10) * t + joint[0] * (1 - t), joint[1] + (66 - i * 9 - joint[1]) * t, -15], 2.8, BLOODY);
+      }
+    }
+  }
+  const { head, r, hands } = biped(c, { k: 1.72, bulk: 1.24, leg: ABYSS, shin: FUR, foot: HORN, torso: ABYSS, arm: ABYSS, hand: ABYSS, head: BONE, headSize: 5.8 }, p);
+  face(c, head, r, YELLOW_EYE, p);
+  horns(c, head, r, 19, 13);
+  for (let i = 0; i < 4; i++) for (const s of [-1, 1]) c.limb([s * 2, 74 - i * 6, 13], 1.5, [s * 11, 77 - i * 6, 9], 1, BONE);
+  c.ball(0, 62, 14, 3.6, glow(0xffa020));
+  for (const s of [-1, 1]) c.limb([s * 21, 80, 0], 3, [s * 28, 91, 2], 0.7, HORN);
+  for (const h of p.attack ? hands : []) c.ball(h[0], h[1] + 2, h[2] + 4, 7, glow(0xff5a10)).ball(h[0], h[1] + 2, h[2] + 8, 4, glow(0xfff0a0));
+  return c;
+};
+
+/** Desaba o sprite sobre si mesmo e cobre de sangue: vira o cadáver. */
+function collapse(src: Bitmap, height: number, spread: number, blood: number, seed: number): Bitmap {
+  const rng = new Rng(seed);
+  const out = bitmap(src.w, src.h);
+  const reds = [0x4a0202, 0x7c0808, 0xa81410, 0xd03020].map(pack);
+  const nh = Math.max(3, Math.round(src.h * height));
+  for (let y = 0; y < nh; y++) {
+    for (let x = 0; x < src.w; x++) {
+      const sx = Math.round((x - src.w / 2) / spread + src.w / 2), sy = Math.floor((y / nh) * src.h);
+      if (sx < 0 || sx >= src.w) continue;
+      const c = src.data[sy * src.w + sx];
+      if (!c) continue;
+      const i = (src.h - nh + y) * src.w + x;
+      out.data[i] = rng.next() < blood ? reds[rng.int(0, 3)] : c;
+    }
+  }
+  return out;
+}
+
+function frames(paint: Painter, seed: number): FrameSet {
+  const walk0 = paint(POSES.walk0).bake(seed), walk1 = paint(POSES.walk1).bake(seed);
+  const attack = paint(POSES.attack).bake(seed), pain = paint(POSES.pain).bake(seed);
+  return {
+    walk0, walk1, attack, pain,
+    die0: collapse(pain, 0.82, 1, 0.3, seed),
+    die1: collapse(pain, 0.48, 1.12, 0.45, seed + 1),
+    die2: collapse(pain, 0.2, 1.3, 0.5, seed + 2),
+  };
+}
+
+export type PlayerFrame = 'run0' | 'run1' | 'run2' | 'run3' | 'jump' | 'duck' | 'fall';
+
+/** Fuzileiro visto de costas (o jogo é em terceira pessoa). */
+function marine(frame: PlayerFrame): Bitmap {
+  const c = new Clay(64, 72, Math.PI, 2);
+  const duck = frame === 'duck';
+  const jump = frame === 'jump';
+  const sw = { run0: 1, run1: 0.15, run2: -1, run3: -0.15, jump: 0.6, duck: 0, fall: 0 }[frame];
+  const bob = frame === 'run1' || frame === 'run3' ? 1.5 : 0;
+  const base = duck ? 9 : 27 + bob;
+  for (const s of [-1, 1]) {
+    const f = s * sw;
+    if (duck) {
+      // Desliza com uma perna esticada e a outra dobrada.
+      const knee: [number, number, number] = s > 0 ? [9, 9, 9] : [-8, 5, 10];
+      c.limb([s * 5, base, 0], 4.8, knee, 3.8, PANTS).limb(knee, 3.6, [knee[0] + s, 3.4, s > 0 ? 3 : 20], 3, PANTS).ball(knee[0] + s, 3.4, s > 0 ? 1 : 22, [3.4, 3, 4], BOOT);
+      continue;
+    }
+    const hip: [number, number, number] = [s * 4.8, base, 0];
+    const knee: [number, number, number] = [s * 5.6, (jump ? 19 : 15) + Math.max(0, f) * 5, f * 7 + 3];
+    const foot: [number, number, number] = [s * 5.2, jump ? 9 + f * 3 : 4 + Math.max(0, -f) * 9, f > 0 ? f * 8 : f * 10 - 3];
+    c.limb(hip, 5, knee, 3.9, PANTS).limb(knee, 3.6, foot, 2.9, PANTS).ball(foot[0], foot[1] - 1, foot[2] + 1, [3.6, 3.2, 5], BOOT);
+  }
+  const y = base;
+  c.ball(0, y + 2, 0, [8, 4.6, 5.4], PANTS).limb([-6.5, y + 5, 0], 2.4, [6.5, y + 5, 0], 2.4, BOOT);
+  c.ball(0, y + 11, 0, [8.6, 7.4, 6], ARMOR).ball(0, y + 17, 0, [11, 7, 6.6], ARMOR);
+  // Mochila e tubo de munição.
+  c.ball(0, y + 14, -6, [6.4, 7.4, 3.6], IRON).limb([-3, y + 9, -8.6], 1.4, [-3, y + 19, -8.6], 1.4, glow(0x48d060)).limb([3, y + 9, -8.6], 1.4, [3, y + 19, -8.6], 1.4, GUN);
+  for (const s of [-1, 1]) {
+    c.ball(s * 11.6, y + 20.5, 0, [4.8, 4.2, 5], ARMOR);
+    const elbow: [number, number, number] = [s * 15.4, y + 12, 4];
+    c.limb([s * 12, y + 19, 0], 3.5, elbow, 3, SKIN).limb(elbow, 3, [s * 9, y + 14, 12], 2.6, SKIN);
+    c.ball(s * 14.6, y + 12.5, 5.5, 3.2, BOOT);
+  }
+  c.limb([0, y + 22, 0], 3.6, [0, y + 26, 1], 3.4, SKIN);
+  c.ball(0, y + 29.5, 1, [5.4, 6.2, 5.8], HAIR).ball(-5.2, y + 28, 1.6, [1.4, 2, 1.6], SKIN).ball(5.2, y + 28, 1.6, [1.4, 2, 1.6], SKIN);
+  return c.bake(3);
+}
+
+/** O perseguidor aparece de costas para a câmera, correndo atrás do jogador. */
+function hunter(swing: number, grab: boolean): Bitmap {
+  const c = new Clay(92, 100, Math.PI);
+  const { head, r } = biped(c, { k: 1.42, bulk: 1.24, leg: FUR, shin: FUR, foot: HORN, torso: ABYSS, arm: ABYSS, hand: HORN, head: ABYSS, hunch: 5 }, { swing, attack: grab, pain: false });
+  horns(c, head, r, 14, 12);
+  for (let i = 0; i < 6; i++) c.limb([0, 40 + i * 6, -7], 2.4, [0, 43 + i * 6, -14], 0.6, HORN);
+  return c.bake(8);
+}
+
+const WEAPON_PAINTERS: Record<WeaponId, (c: Clay) => void> = {
+  pistol: (c) => { c.limb([-7, 14, 0], 2.6, [10, 14, 0], 2.2, GUN).limb([-6, 13, 0], 2.8, [-8, 5, 0], 2.6, BOOT); },
+  shotgun: (c) => {
+    c.limb([-6, 14, 0], 2.8, [20, 16, 0], 1.8, GUN).limb([-6, 11.5, 0], 2, [14, 13, 0], 2, WOODEN).limb([-7, 13, 0], 3, [-20, 7, 0], 3.6, WOODEN);
+  },
+  chaingun: (c) => {
+    for (const y of [17, 14, 11]) c.limb([-2, y, 0], 1.5, [21, y, 0], 1.5, GUN);
+    c.ball(-8, 14, 0, [9, 7, 6], IRON).ball(-8, 6, 0, [5, 5, 4], RAGS).ball(12, 14, 0, [2, 5.4, 4], CHROME);
+  },
+  plasma: (c) => {
+    c.ball(-6, 13, 0, [14, 6.6, 6], IRON).limb([4, 14, 0], 4, [19, 14, 0], 3, CHROME);
+    for (const x of [-12, -7, -2]) c.limb([x, 10, 5], 1.3, [x, 17, 5], 1.3, glow(0x40a0ff));
+    c.ball(20, 14, 0, 2.6, glow(0xa0e0ff));
+  },
+  rocket: (c) => {
+    c.limb([-18, 14, 0], 4.6, [17, 14, 0], 4.6, PANTS).ball(18, 14, 0, [3, 6, 5], IRON).ball(20, 14, 2, [2.6, 3, 3], BLOODY).limb([-3, 10, 0], 2.4, [-5, 3, 0], 2.2, BOOT);
+  },
+  cannon: (c) => {
+    c.ball(-7, 14, 0, [14, 9, 8], BARON).limb([2, 14, 0], 6, [18, 14, 0], 5, IRON).ball(20, 14, 0, [3, 5, 4], glow(0xff7010)).ball(-7, 15, 7, 4, glow(0xffc040));
+    c.limb([-14, 20, 0], 2, [-20, 27, 0], 0.6, HORN).limb([-2, 21, 0], 2, [2, 28, 0], 0.6, HORN);
+  },
+};
+
+export type Mood = 'calm' | 'angry' | 'hurt' | 'happy' | 'dead';
+
+/** Rosto do fuzileiro para a barra de status. */
+function portrait(mood: Mood): Bitmap {
+  const c = new Clay(26, 28, 0, 0);
+  c.ball(0, -1, -3, [13, 6, 6], ARMOR).limb([0, 3, 0], 5, [0, 8, 0], 5, SKIN);
+  c.ball(0, 14, 0, [9, 11.4, 9], SKIN).ball(0, 21, -1.4, [9.6, 6.4, 9], HAIR).ball(0, 7.4, 3, [6, 4, 5.6], SKIN);
+  const white = glow(0xf0e8d8), pupil = glow(mood === 'hurt' ? 0x902010 : 0x203848);
+  const shift = mood === 'angry' ? 0.8 : 0;
+  for (const s of [-1, 1]) {
+    if (mood === 'dead') c.limb([s * 4 - 1.4, 16, 9], 0.6, [s * 4 + 1.4, 13.6, 9], 0.6, BLOODY).limb([s * 4 + 1.4, 16, 9], 0.6, [s * 4 - 1.4, 13.6, 9], 0.6, BLOODY);
+    else c.ball(s * 3.9, 14.6, 8.4, [2, 1.1, 1.4], white).ball(s * 3.9 + shift, 14.6, 9.8, 1, pupil);
+    c.limb([s * 1.8, 17 - (mood === 'angry' || mood === 'hurt' ? 1.2 : 0), 9], 0.9, [s * 6.4, 17.8, 7.4], 0.9, HAIR);
+  }
+  c.ball(0, 11.6, 9.4, [1.6, 2.2, 1.8], SKIN);
+  if (mood === 'happy' || mood === 'angry') c.limb([-3, 6.8 + (mood === 'happy' ? 0.8 : 0), 8.6], 1.1, [3, 6.8 + (mood === 'happy' ? 0.8 : 0), 8.6], 1.1, TOOTH);
+  else if (mood === 'hurt') c.ball(0, 6.4, 8, [2.6, 2.2, 1.6], MOUTH);
+  else c.limb([-2.4, 7, 8.6], 0.7, [2.4, 7, 8.6], 0.7, MOUTH);
+  if (mood === 'hurt' || mood === 'dead') c.limb([5, 22, 7], 1.3, [6.6, 11, 6.6], 0.8, BLOODY).limb([-1, 10, 10], 0.7, [-1.6, 6, 9.4], 0.6, BLOODY);
+  return c.bake(6);
+}
+
+function blob(size: number, seed: number, colors: number[], rays = 0): Bitmap {
+  const out = bitmap(size, size);
+  const rng = new Rng(seed);
+  const shades = colors.map(pack), half = size / 2;
+  const jag = Array.from({ length: 24 }, () => rng.range(0.7, 1));
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const dx = x + 0.5 - half, dy = y + 0.5 - half;
+      const a = Math.floor(((Math.atan2(dy, dx) + Math.PI) / (Math.PI * 2)) * 24) % 24;
+      const edge = half * (rays ? (a % rays ? 0.55 : 1) : jag[a]);
+      const d = Math.hypot(dx, dy) / edge + (rng.next() - 0.5) * 0.14;
+      if (d < 1) out.data[y * size + x] = shades[Math.min(shades.length - 1, Math.floor((1 - d) * shades.length))];
+    }
+  }
+  return out;
+}
+
+function splatter(size: number, seed: number, colors: number[], spread: number): Bitmap {
+  const out = bitmap(size, size);
+  const rng = new Rng(seed);
+  for (let n = 0; n < 46; n++) {
+    const a = rng.range(0, Math.PI * 2), d = Math.sqrt(rng.next()) * spread * size * 0.48;
+    const x = Math.floor(size / 2 + Math.cos(a) * d), y = Math.floor(size / 2 + Math.sin(a) * d);
+    const r = rng.int(1, 2), c = pack(rng.pick(colors));
+    for (let j = 0; j < r; j++) for (let i = 0; i < r; i++) if (x + i < size && y + j < size && x + i >= 0 && y + j >= 0) out.data[(y + j) * size + x + i] = c;
+  }
+  return out;
+}
+
+/** Onda de fogo que ocupa a largura toda do corredor. */
+function wave(seed: number, tall: boolean): Bitmap {
+  const w = 64, h = tall ? 32 : 20;
+  const out = bitmap(w, h);
+  const rng = new Rng(seed);
+  const fire = [0x8c1402, 0xd83a06, 0xff7a10, 0xffc040, 0xfff4c0].map(pack);
+  for (let x = 0; x < w; x++) {
+    const top = rng.range(0, h * 0.4), bottom = tall ? h - rng.range(0, h * 0.4) : h;
+    for (let y = Math.floor(top); y < bottom; y++) {
+      const center = tall ? 1 - Math.abs(y - h / 2) / (h / 2) : (y - top) / (h - top);
+      out.data[y * w + x] = fire[Math.max(0, Math.min(4, Math.floor(center * 5 + rng.range(-0.6, 0.6))))];
+    }
+  }
+  return out;
+}
+
+function crystal(k: number): Bitmap {
+  const c = new Clay(18, 22, k * 0.8);
+  const m = clay([0x052a38, 0x0c7a98, 0x38d0e8, 0xe8ffff], 0.04);
+  for (let i = 0; i < 9; i++) c.ball(0, 3 + i * 1.8, 0, [1 + Math.min(i, 8 - i) * 1.3, 1.8, 1 + Math.min(i, 8 - i) * 0.6], m);
+  return c.bake(4);
+}
+
+export interface SpriteSet {
+  monsters: Record<MonsterId, FrameSet>;
+  bosses: Record<BossId, FrameSet>;
+  player: Record<PlayerFrame, Bitmap>;
+  hunter: Bitmap[];
+  hunterGrab: Bitmap;
+  weapons: Record<WeaponId, Bitmap>;
+  faces: Record<Mood, Bitmap>;
+  shots: Record<WeaponId, Bitmap>;
+  muzzle: Record<WeaponId, Bitmap>;
+  fireball: Bitmap[];
+  lowWave: Bitmap[];
+  highWave: Bitmap[];
+  blood: Bitmap[];
+  spark: Bitmap[];
+  boom: Bitmap[];
+  soulBurst: Bitmap[];
+  soul: Bitmap[];
+}
+
+const FIRE = [0xa01804, 0xe04a08, 0xff9020, 0xffd860, 0xffffe0];
+const PLASMA = [0x1030a0, 0x2060f0, 0x60b0ff, 0xd0f4ff];
+
+export function buildSprites(): SpriteSet {
+  const run = (keys: readonly PlayerFrame[]): Record<PlayerFrame, Bitmap> =>
+    Object.fromEntries(keys.map((k) => [k, marine(k)])) as Record<PlayerFrame, Bitmap>;
+  const gun = (id: WeaponId): Bitmap => {
+    const c = new Clay(48, 32);
+    WEAPON_PAINTERS[id](c);
+    return c.bake(2);
+  };
+  const bullet = blob(8, 1, [0xd08010, 0xffd040, 0xffffd0]);
+  const flash = blob(26, 2, [0xb01008, 0xff5010, 0xffc040, 0xffffff], 3);
+  const blueFlash = blob(26, 2, PLASMA, 3);
+  return {
+    monsters: {
+      zombie: frames(zombie, 11), imp: frames(imp, 12), brute: frames(brute, 13),
+      skull: frames(skull, 14), orb: frames(orb, 15), baron: frames(baron, 16),
+    },
+    bosses: { butcher: frames(butcher, 21), tyrant: frames(tyrant, 22), widow: frames(widow, 23), overlord: frames(overlord, 24) },
+    player: run(['run0', 'run1', 'run2', 'run3', 'jump', 'duck', 'fall']),
+    hunter: [hunter(1, false), hunter(-1, false)],
+    hunterGrab: hunter(0, true),
+    weapons: { pistol: gun('pistol'), shotgun: gun('shotgun'), chaingun: gun('chaingun'), plasma: gun('plasma'), rocket: gun('rocket'), cannon: gun('cannon') },
+    faces: { calm: portrait('calm'), angry: portrait('angry'), hurt: portrait('hurt'), happy: portrait('happy'), dead: portrait('dead') },
+    shots: { pistol: bullet, shotgun: splatter(14, 5, [0xffd040, 0xffffd0, 0xd08010], 0.8), chaingun: bullet, plasma: blob(14, 3, PLASMA), rocket: blob(14, 4, FIRE), cannon: blob(20, 6, [0x801004, 0xff4010, 0xffb030, 0xffffff]) },
+    muzzle: { pistol: flash, shotgun: flash, chaingun: flash, plasma: blueFlash, rocket: flash, cannon: flash },
+    fireball: [blob(24, 7, FIRE), blob(24, 8, FIRE)],
+    lowWave: [wave(1, false), wave(2, false)],
+    highWave: [wave(3, true), wave(4, true)],
+    blood: [0.35, 0.65, 1].map((k, i) => splatter(26, 20 + i, [0x7a0404, 0xb01010, 0xe03020], k)),
+    spark: [0.4, 0.8].map((k, i) => splatter(18, 30 + i, [0xffc040, 0xfff0b0, 0x909090], k)),
+    boom: [blob(30, 41, FIRE), blob(38, 42, FIRE), blob(44, 43, [0x301008, 0x802008, 0xd05010, 0xffa030])],
+    soulBurst: [0.4, 0.8].map((k, i) => splatter(18, 50 + i, [0x38d0e8, 0xe8ffff], k)),
+    soul: [crystal(0), crystal(1), crystal(2), crystal(1)],
+  };
+}
