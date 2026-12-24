@@ -329,7 +329,7 @@ export type PlayerFrame = 'run0' | 'run1' | 'run2' | 'run3' | 'jump' | 'duck' | 
 
 /** Fuzileiro visto de costas (o jogo é em terceira pessoa). */
 function marine(frame: PlayerFrame): Bitmap {
-  const c = new Clay(64, 72, Math.PI, 2, 0.8);
+  const c = new Clay(64, 72, Math.PI, 2, 0.9);
   const duck = frame === 'duck';
   const jump = frame === 'jump';
   const sw = { run0: 1, run1: 0.15, run2: -1, run3: -0.15, jump: 0.6, duck: 0, fall: 0 }[frame];
@@ -351,8 +351,8 @@ function marine(frame: PlayerFrame): Bitmap {
   const y = base;
   c.slab(0, y + 2, 0, [7.4, 4.2, 5], PANTS).slab(0, y + 6, 0, [7.8, 1.8, 5.6], BOOT);
   c.slab(0, y + 11, 0, [7.6, 5, 5.6], ARMOR).slab(0, y + 17.5, 0, [10.6, 5.6, 6.4], ARMOR);
-  // Mochila gasta e tubo de munição.
-  c.slab(0, y + 14, -6, [5.8, 6.6, 3.6], IRON).limb([-3, y + 10, -9.6], 1, [-3, y + 18, -9.6], 1, glow(0x3cb050)).limb([3, y + 9, -9.6], 1.4, [3, y + 19, -9.6], 1.4, GUN);
+  // Mochila gasta.
+  c.slab(0, y + 14, -6, [5.8, 6.6, 3.6], IRON).limb([3, y + 9, -9.6], 1.4, [3, y + 19, -9.6], 1.4, GUN);
   for (const s of [-1, 1]) {
     c.slab(s * 12, y + 20.5, 0, [4.6, 3.8, 5], ARMOR);
     const elbow: [number, number, number] = [s * 16, y + 11.5, 3];
@@ -439,6 +439,16 @@ const WEAPON_PAINTERS: Record<WeaponId, (c: Clay) => void> = {
 
 export type Mood = 'calm' | 'angry' | 'hurt' | 'happy' | 'dead';
 
+/** Boca de cada expressão: e = escuro, d e m = dentes, l = língua, b = lábio. */
+const MOUTHS: Record<Mood, string[]> = {
+  calm: ['.....', 'beeeb', '.bbb.'],
+  angry: ['.eee.', 'emdme', 'ellle', '.bbb.'],
+  hurt: ['.eee.', 'eelee', 'eelee', '.bbb.'],
+  happy: ['e...e', 'emdme', '.ebe.'],
+  dead: ['.....', '.eee.', '.ele.'],
+};
+const MOUTH_COLORS: Record<string, number> = { e: 0x240806, d: 0xa89478, m: 0x846f58, l: 0x7c1c18, b: 0x6e3a26 };
+
 /** Rosto do fuzileiro para a barra de status, em meia resolução (o HUD amplia em dobro). */
 function portrait(mood: Mood): Bitmap {
   const c = new Clay(26, 28, 0, 0, 0.5);
@@ -452,11 +462,13 @@ function portrait(mood: Mood): Bitmap {
     c.limb([s * 1.8, 17 - (mood === 'angry' || mood === 'hurt' ? 1.2 : 0), 9], 0.9, [s * 6.4, 17.8, 7.4], 0.9, HAIR);
   }
   c.ball(0, 11.6, 9.4, [1.6, 2.2, 1.8], SKIN);
-  if (mood === 'happy' || mood === 'angry') c.limb([-3, 6.8 + (mood === 'happy' ? 0.8 : 0), 8.6], 1.1, [3, 6.8 + (mood === 'happy' ? 0.8 : 0), 8.6], 1.1, TOOTH);
-  else if (mood === 'hurt') c.ball(0, 6.4, 8, [2.6, 2.2, 1.6], MOUTH);
-  else c.limb([-2.4, 7, 8.6], 0.7, [2.4, 7, 8.6], 0.7, MOUTH);
   if (mood === 'hurt' || mood === 'dead') c.limb([5, 22, 7], 1.3, [6.6, 11, 6.6], 0.8, BLOODY).limb([-1, 10, 10], 0.7, [-1.6, 6, 9.4], 0.6, BLOODY);
-  return c.bake(6);
+  const out = c.bake(6);
+  // Nesse tamanho a boca precisa ser desenhada pixel a pixel.
+  MOUTHS[mood].forEach((row, j) => [...row].forEach((key, i) => {
+    if (key !== '.') out.data[(9 + j) * out.w + 4 + i] = pack(MOUTH_COLORS[key]);
+  }));
+  return out;
 }
 
 function blob(size: number, seed: number, colors: number[], rays = 0): Bitmap {
