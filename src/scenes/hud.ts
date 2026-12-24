@@ -46,7 +46,7 @@ export class Hud {
     this.souls = value(1, COLORS.cyan);
     this.danger = value(2, COLORS.green);
     this.weapon = scene.add.image(Math.round(at(3)), y + 11, 'weapon-pistol').setDepth(9).setScale(col < 44 ? 0.75 : 1);
-    this.face = scene.add.image(cx, y + 16, 'face-calm').setDepth(9);
+    this.face = scene.add.image(cx, y + 16, 'face-calm').setDepth(9).setScale(2);
     this.score = centered(scene, 0, 4, '0', COLORS.gold).setX(6).setDepth(9);
     this.bossName = centered(scene, cx, this.bossY - 12, '', COLORS.red).setDepth(9);
     this.objects = [back, this.g, this.overlay, phase, this.souls, this.danger, this.weapon, this.face, this.score, this.bossName,

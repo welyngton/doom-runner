@@ -329,7 +329,7 @@ export type PlayerFrame = 'run0' | 'run1' | 'run2' | 'run3' | 'jump' | 'duck' | 
 
 /** Fuzileiro visto de costas (o jogo é em terceira pessoa). */
 function marine(frame: PlayerFrame): Bitmap {
-  const c = new Clay(64, 72, Math.PI, 2);
+  const c = new Clay(64, 72, Math.PI, 2, 0.8);
   const duck = frame === 'duck';
   const jump = frame === 'jump';
   const sw = { run0: 1, run1: 0.15, run2: -1, run3: -0.15, jump: 0.6, duck: 0, fall: 0 }[frame];
@@ -439,9 +439,9 @@ const WEAPON_PAINTERS: Record<WeaponId, (c: Clay) => void> = {
 
 export type Mood = 'calm' | 'angry' | 'hurt' | 'happy' | 'dead';
 
-/** Rosto do fuzileiro para a barra de status. */
+/** Rosto do fuzileiro para a barra de status, em meia resolução (o HUD amplia em dobro). */
 function portrait(mood: Mood): Bitmap {
-  const c = new Clay(26, 28, 0, 0, 1);
+  const c = new Clay(26, 28, 0, 0, 0.5);
   c.ball(0, -1, -3, [13, 6, 6], ARMOR).limb([0, 3, 0], 5, [0, 8, 0], 5, SKIN);
   c.ball(0, 14, 0, [9, 11.4, 9], SKIN).ball(0, 21, -1.4, [9.6, 6.4, 9], HAIR).ball(0, 7.4, 3, [6, 4, 5.6], SKIN);
   const white = glow(0xf0e8d8), pupil = glow(mood === 'hurt' ? 0x902010 : 0x203848);
