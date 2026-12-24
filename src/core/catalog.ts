@@ -54,6 +54,8 @@ export interface BossDef {
   z: number;
   /** Segundos entre ataques, com vida cheia e quase sem vida. */
   period: [number, number];
+  /** Segundos de aviso, com o golpe armado, antes de cada ataque. */
+  windup: number;
   /** Velocidade com que os projéteis se aproximam do jogador. */
   closing: number;
   pattern: BossAttack[];
@@ -61,19 +63,19 @@ export interface BossDef {
 
 export const BOSSES: Record<BossId, BossDef> = {
   butcher: {
-    name: 'O AÇOUGUEIRO', hp: 95, height: 0.92, z: 0, period: [2.6, 1.9], closing: 3.7,
+    name: 'O AÇOUGUEIRO', hp: 70, height: 0.92, z: 0, period: [3.3, 2.7], windup: 0.65, closing: 3.1,
     pattern: ['low', 'low', 'high', 'low', 'high'],
   },
   tyrant: {
-    name: 'TIRANO DE FERRO', hp: 370, height: 0.98, z: 0, period: [2.2, 1.5], closing: 4.3,
+    name: 'TIRANO DE FERRO', hp: 370, height: 0.98, z: 0, period: [2.2, 1.5], windup: 0.42, closing: 4.3,
     pattern: ['low', 'high', 'ball', 'high', 'low', 'ball'],
   },
   widow: {
-    name: 'VIÚVA DE CROMO', hp: 540, height: 0.86, z: 0, period: [1.9, 1.25], closing: 4.8,
+    name: 'VIÚVA DE CROMO', hp: 540, height: 0.86, z: 0, period: [1.9, 1.25], windup: 0.42, closing: 4.8,
     pattern: ['high', 'ball', 'low', 'summon', 'low', 'high', 'ball'],
   },
   overlord: {
-    name: 'SENHOR DO ABISMO', hp: 1150, height: 1.08, z: 0, period: [1.7, 1.1], closing: 5.2,
+    name: 'SENHOR DO ABISMO', hp: 1150, height: 1.08, z: 0, period: [1.7, 1.1], windup: 0.42, closing: 5.2,
     pattern: ['low', 'high', 'low', 'ball', 'summon', 'high', 'low', 'high', 'ball', 'summon'],
   },
 };

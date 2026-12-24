@@ -2,7 +2,7 @@ import type { WeaponId } from '../core/catalog';
 import { DIRS, type Section, type Segment } from '../core/levels';
 import { HIGH_BOTTOM, LOW_TOP, Sim, type Boss, type Monster } from '../core/sim';
 import { pack, type Bitmap } from './pixels';
-import type { FrameSet, SpriteSet } from './sprites';
+import { RUN_FRAMES, type FrameSet, type SpriteSet } from './sprites';
 import { TEX, type TextureSet } from './textures';
 
 const GRID = 128;
@@ -10,6 +10,8 @@ const MASK = GRID - 1;
 const LEVELS_OF_LIGHT = 16;
 const VIEW_DISTANCE = 20;
 const CAMERA_BACK = 0.92;
+/** Células percorridas em um ciclo completo da corrida (dois passos). */
+const STRIDE = 1.7;
 const CAMERA_HEIGHT = 0.8;
 
 interface Billboard {
@@ -156,7 +158,7 @@ export class WorldRenderer {
     while (back < CAMERA_BACK && !this.solid(px - this.dirX * (back + 0.14), py - this.dirY * (back + 0.14))) back += 0.03;
     this.camX = px - this.dirX * back;
     this.camY = py - this.dirY * back;
-    const bob = sim.airborne || sim.status !== 'running' ? 0 : Math.abs(Math.sin(sim.s * 2.6)) * 0.012;
+    const bob = sim.airborne || sim.status !== 'running' ? 0 : Math.abs(Math.sin((sim.s / STRIDE) * Math.PI * 2)) * 0.012;
     this.camZ = CAMERA_HEIGHT + bob + sim.z * 0.22 - (sim.duck > 0 ? 0.05 : 0);
     this.focal = Math.min(this.w * 1.2, this.h * 0.9);
     const portrait = this.h > this.w * 1.15;
@@ -360,11 +362,12 @@ export class WorldRenderer {
   private queuePlayer(list: Drawable[], sim: Sim, clock: number): void {
     const { sprites } = this;
     const p = sim.playerPosition();
-    const run = (['run0', 'run1', 'run2', 'run3'] as const)[Math.floor(sim.s * 2.4) & 3];
-    const pose = sim.airborne ? 'jump' : sim.duck > 0 ? 'duck' : sim.status !== 'running' ? 'fall' : run;
+    const run = sprites.player.run[Math.floor((sim.s / STRIDE) * RUN_FRAMES) % RUN_FRAMES];
+    const pose = sim.airborne ? sprites.player.jump : sim.duck > 0 ? sprites.player.duck
+      : sim.status !== 'running' ? sprites.player.stand : run;
     const blink = sim.invulnerable > 0 && sim.status === 'running' && Math.floor(clock * 16) % 2 === 0;
     this.shadow(p.x, p.y, sim.z);
-    this.queue(list, { ...p, z: sim.z - 0.01, height: 0.55, bmp: sprites.player[pose], ghost: blink });
+    this.queue(list, { ...p, z: sim.z - 0.01, height: 0.55, bmp: pose, ghost: blink });
 
     if (sim.sinceShot < 0.07) {
       const id: WeaponId = sim.weapon;

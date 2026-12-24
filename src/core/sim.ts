@@ -425,8 +425,8 @@ export class Sim {
     }
     boss.cooldown -= dt;
     if (boss.cooldown <= 0) {
-      boss.windup = 0.42;
-      boss.cooldown = boss.def.period[0] + (boss.def.period[1] - boss.def.period[0]) * rage - 0.42;
+      boss.windup = boss.def.windup;
+      boss.cooldown = boss.def.period[0] + (boss.def.period[1] - boss.def.period[0]) * rage - boss.def.windup;
     }
   }
 

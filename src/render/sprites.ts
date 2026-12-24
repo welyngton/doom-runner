@@ -6,8 +6,10 @@ import { bitmap, pack, type Bitmap } from './pixels';
 const SKIN = clay([0x2a120a, 0x7a4428, 0xc08058, 0xf0bc90], 0.26);
 const HAIR = clay([0x140a04, 0x3e240e, 0x6e4520]);
 const ARMOR = clay([0x08120a, 0x1f4426, 0x3f7a42, 0x86c47c], 0.26);
-const PANTS = clay([0x14120c, 0x45402c, 0x6f6848, 0x968e68], 0.26);
+const PANTS = clay([0x28251a, 0x45402c, 0x6f6848, 0x968e68], 0.26);
 const BOOT = clay([0x080808, 0x262422, 0x4c4844]);
+const SOLE = clay([0x1c1814, 0x4a4038, 0x6e6254]);
+const SEAM = clay([0x14120c, 0x2a2618], 0);
 const GUN = clay([0x060708, 0x26292c, 0x55595e, 0xa8adb2], 0.14);
 const WOODEN = clay([0x1a0d04, 0x5a3516, 0x945f2c]);
 const HORN = clay([0x2c2418, 0x8a7a5c, 0xe8dcb8], 0.14);
@@ -325,37 +327,69 @@ function frames(paint: Painter, seed: number): FrameSet {
   };
 }
 
-export type PlayerFrame = 'run0' | 'run1' | 'run2' | 'run3' | 'jump' | 'duck' | 'fall';
+export const RUN_FRAMES = 8;
 
-/** Fuzileiro visto de costas (o jogo é em terceira pessoa). */
-function marine(frame: PlayerFrame): Bitmap {
+export interface PlayerSprites { run: Bitmap[]; jump: Bitmap; duck: Bitmap; stand: Bitmap }
+
+/** Ângulos de uma perna, em radianos: coxa para a frente e dobra do joelho. */
+interface Leg { thigh: number; knee: number }
+
+const LEG = 12;
+
+/** Passada: a perna vem esticada para trás no apoio e dobrada para a frente no balanço. */
+function stride(phase: number): Leg {
+  const swing = Math.max(0, Math.cos(phase));
+  return { thigh: 0.22 + 0.72 * Math.sin(phase), knee: 0.22 + 1.5 * swing ** 1.3 };
+}
+
+/** Fuzileiro visto de costas (o jogo é em terceira pessoa). Em z, positivo é a frente dele. */
+function marine(pose: 'run' | 'jump' | 'duck' | 'stand', step = 0): Bitmap {
   const c = new Clay(64, 72, Math.PI, 2, 0.9);
-  const duck = frame === 'duck';
-  const jump = frame === 'jump';
-  const sw = { run0: 1, run1: 0.15, run2: -1, run3: -0.15, jump: 0.6, duck: 0, fall: 0 }[frame];
-  const bob = frame === 'run1' || frame === 'run3' ? 1.5 : 0;
-  const base = duck ? 9 : 27 + bob;
-  for (const s of [-1, 1]) {
-    const f = s * sw;
-    if (duck) {
-      // Desliza com uma perna esticada e a outra dobrada.
-      const knee: [number, number, number] = s > 0 ? [9, 9, 9] : [-8, 5, 10];
-      c.limb([s * 5, base, 0], 4.8, knee, 3.8, PANTS).limb(knee, 3.6, [knee[0] + s, 3.4, s > 0 ? 3 : 20], 3, PANTS).ball(knee[0] + s, 3.4, s > 0 ? 1 : 22, [3.4, 3, 4], BOOT);
-      continue;
+  const phase = (step / RUN_FRAMES) * Math.PI * 2;
+  const legs: [Leg, Leg] = pose === 'run' ? [stride(phase), stride(phase + Math.PI)]
+    : pose === 'jump' ? [{ thigh: 1.15, knee: 1.5 }, { thigh: -0.1, knee: 1.35 }]
+      : [{ thigh: 0.06, knee: 0.1 }, { thigh: 0.06, knee: 0.1 }];
+  const reach = ({ thigh, knee }: Leg): number => LEG * (Math.cos(thigh) + Math.cos(thigh - knee));
+  // O quadril fica na altura que encosta no chão o pé mais baixo.
+  const base = pose === 'duck' ? 11 : pose === 'jump' ? 25 : 3.4 + Math.max(...legs.map(reach));
+  legs.forEach((leg, i) => {
+    const s = i ? 1 : -1;
+    const hip: [number, number, number] = [s * 4.3, base, 0];
+    if (pose === 'duck') {
+      // Agachado: joelhos abertos à frente, calcanhares sob o quadril.
+      const bent: [number, number, number] = [s * 10.5, 11, 9];
+      c.limb(hip, 4.8, bent, 3.6, PANTS).limb(bent, 3.3, [s * 8, 4, 1], 2.6, PANTS).slab(s * 8, 2.8, 0, [3, 2.8, 4.6], BOOT);
+      return;
     }
-    const hip: [number, number, number] = [s * 4.8, base, 0];
-    const knee: [number, number, number] = [s * 5.6, (jump ? 19 : 15) + Math.max(0, f) * 5, f * 7 + 3];
-    const foot: [number, number, number] = [s * 5.2, jump ? 9 + f * 3 : 4 + Math.max(0, -f) * 9, f > 0 ? f * 8 : f * 10 - 3];
-    c.limb(hip, 5, knee, 3.9, PANTS).limb(knee, 3.6, foot, 2.9, PANTS).ball(foot[0], foot[1] - 1, foot[2] + 1, [3.6, 3.2, 5], BOOT);
-  }
+    const shin = leg.thigh - leg.knee;
+    const knee: [number, number, number] = [s * 4.7, base - LEG * Math.cos(leg.thigh), LEG * Math.sin(leg.thigh)];
+    const ankle: [number, number, number] = [s * 4.2, knee[1] - LEG * Math.cos(shin), knee[2] + LEG * Math.sin(shin)];
+    c.limb(hip, 4.7, knee, 3.4, PANTS);
+    // Panturrilha mais cheia em cima e cano da bota embaixo.
+    const calf: [number, number, number] = [s * 4.6, knee[1] + (ankle[1] - knee[1]) * 0.45, knee[2] + (ankle[2] - knee[2]) * 0.45 - 0.6];
+    c.limb(knee, 3.1, calf, 3.2, PANTS).limb(calf, 3.1, ankle, 2.5, BOOT);
+    if (Math.abs(shin) > 0.85) {
+      // Pé levantado para trás: quem está atrás vê a sola.
+      c.slab(ankle[0], ankle[1] - 0.5, ankle[2] - 2, [2.9, 4.4, 2], BOOT).slab(ankle[0], ankle[1] - 0.3, ankle[2] - 4.2, [1.9, 3.3, 0.6], SOLE);
+    } else {
+      c.slab(ankle[0], ankle[1] - 0.8, ankle[2] + 1.4, [3, 2.6, 4.8], BOOT);
+    }
+  });
+  // Quadril de costas: dois glúteos e a costura no meio, encobrindo o alto das coxas.
+  c.slab(0, base + 3.4, 0, [7.4, 3, 5], PANTS);
+  for (const s of [-1, 1]) c.ball(s * 3.9, base - 0.2, -3.4, [4.5, 5, 4.6], PANTS);
+  c.limb([0, base + 4, -8.4], 0.5, [0, base - 3.4, -8.4], 0.5, SEAM);
+  // O tronco balança de leve, contra o movimento das pernas.
+  const sway = pose === 'run' ? Math.sin(phase) : 0;
   const y = base;
-  c.slab(0, y + 2, 0, [7.4, 4.2, 5], PANTS).slab(0, y + 6, 0, [7.8, 1.8, 5.6], BOOT);
+  c.slab(0, y + 6, 0, [7.8, 1.6, 5.8], BOOT);
   c.slab(0, y + 11, 0, [7.6, 5, 5.6], ARMOR).slab(0, y + 17.5, 0, [10.6, 5.6, 6.4], ARMOR);
   // Mochila gasta.
   c.slab(0, y + 14, -6, [5.8, 6.6, 3.6], IRON).limb([3, y + 9, -9.6], 1.4, [3, y + 19, -9.6], 1.4, GUN);
   for (const s of [-1, 1]) {
-    c.slab(s * 12, y + 20.5, 0, [4.6, 3.8, 5], ARMOR);
-    const elbow: [number, number, number] = [s * 16, y + 11.5, 3];
+    const swing = s * sway * 1.3;
+    c.slab(s * 12, y + 20.5 + swing * 0.5, 0, [4.6, 3.8, 5], ARMOR);
+    const elbow: [number, number, number] = [s * 16, y + 11.5 + swing, 3 + swing * 2];
     c.limb([s * 12.6, y + 18, 0], 3.2, elbow, 2.5, SKIN).limb(elbow, 2.7, [s * 9, y + 14, 12], 2.2, SKIN);
     c.slab(s * 14.8, y + 12, 5.5, [2.6, 2.8, 3], BOOT);
   }
@@ -526,7 +560,7 @@ function crystal(k: number): Bitmap {
 export interface SpriteSet {
   monsters: Record<MonsterId, FrameSet>;
   bosses: Record<BossId, FrameSet>;
-  player: Record<PlayerFrame, Bitmap>;
+  player: PlayerSprites;
   hunter: Bitmap[];
   hunterMaw: Bitmap;
   weapons: Record<WeaponId, Bitmap>;
@@ -547,8 +581,6 @@ const FIRE = [0xa01804, 0xe04a08, 0xff9020, 0xffd860, 0xffffe0];
 const PLASMA = [0x1030a0, 0x2060f0, 0x60b0ff, 0xd0f4ff];
 
 export function buildSprites(): SpriteSet {
-  const run = (keys: readonly PlayerFrame[]): Record<PlayerFrame, Bitmap> =>
-    Object.fromEntries(keys.map((k) => [k, marine(k)])) as Record<PlayerFrame, Bitmap>;
   const gun = (id: WeaponId): Bitmap => {
     const c = new Clay(48, 32, 0, 1, 1);
     WEAPON_PAINTERS[id](c);
@@ -563,7 +595,10 @@ export function buildSprites(): SpriteSet {
       skull: frames(skull, 14), orb: frames(orb, 15), baron: frames(baron, 16),
     },
     bosses: { butcher: frames(butcher, 21), tyrant: frames(tyrant, 22), widow: frames(widow, 23), overlord: frames(overlord, 24) },
-    player: run(['run0', 'run1', 'run2', 'run3', 'jump', 'duck', 'fall']),
+    player: {
+      run: Array.from({ length: RUN_FRAMES }, (_, i) => marine('run', i)),
+      jump: marine('jump'), duck: marine('duck'), stand: marine('stand'),
+    },
     hunter: [hunterBack(1), hunterBack(-1)],
     hunterMaw: hunterMaw(),
     weapons: { pistol: gun('pistol'), shotgun: gun('shotgun'), chaingun: gun('chaingun'), plasma: gun('plasma'), rocket: gun('rocket'), cannon: gun('cannon') },
