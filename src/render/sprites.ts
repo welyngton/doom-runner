@@ -9,7 +9,7 @@ const ARMOR = clay([0x08120a, 0x1f4426, 0x3f7a42, 0x86c47c], 0.26);
 const PANTS = clay([0x28251a, 0x45402c, 0x6f6848, 0x968e68], 0.26);
 const BOOT = clay([0x080808, 0x262422, 0x4c4844]);
 const SOLE = clay([0x1c1814, 0x4a4038, 0x6e6254]);
-const SEAM = clay([0x14120c, 0x2a2618], 0);
+const SEAM = glow(0x57523a);
 const GUN = clay([0x060708, 0x26292c, 0x55595e, 0xa8adb2], 0.14);
 const WOODEN = clay([0x1a0d04, 0x5a3516, 0x945f2c]);
 const HORN = clay([0x2c2418, 0x8a7a5c, 0xe8dcb8], 0.14);
@@ -375,10 +375,10 @@ function marine(pose: 'run' | 'jump' | 'duck' | 'stand', step = 0): Bitmap {
       c.slab(ankle[0], ankle[1] - 0.8, ankle[2] + 1.4, [3, 2.6, 4.8], BOOT);
     }
   });
-  // Quadril de costas: dois glúteos e a costura no meio, encobrindo o alto das coxas.
-  c.slab(0, base + 3.4, 0, [7.4, 3, 5], PANTS);
-  for (const s of [-1, 1]) c.ball(s * 3.9, base - 0.2, -3.4, [4.5, 5, 4.6], PANTS);
-  c.limb([0, base + 4, -8.4], 0.5, [0, base - 3.4, -8.4], 0.5, SEAM);
+  // Quadril de costas: calça folgada, com volume discreto e só uma costura leve no meio.
+  c.slab(0, base + 1.2, -1.6, [7.8, 5, 4.6], PANTS);
+  for (const s of [-1, 1]) c.slab(s * 3.7, base - 0.8, -2.6, [4.2, 4.2, 4], PANTS);
+  c.limb([0, base + 1.5, -7], 0.5, [0, base - 3.6, -7], 0.5, SEAM);
   // O tronco balança de leve, contra o movimento das pernas.
   const sway = pose === 'run' ? Math.sin(phase) : 0;
   const y = base;
