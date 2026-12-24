@@ -9,7 +9,7 @@ const GRID = 128;
 const MASK = GRID - 1;
 const LEVELS_OF_LIGHT = 16;
 const VIEW_DISTANCE = 20;
-const CAMERA_BACK = 1.25;
+const CAMERA_BACK = 0.92;
 const CAMERA_HEIGHT = 0.8;
 
 interface Billboard {
@@ -64,6 +64,8 @@ export class WorldRenderer {
   private focal = 1;
   private horizon = 0;
   private flashLight = 0;
+  /** Avanço do bote final, de 0 a 1. */
+  private lunge = 0;
 
   constructor(private readonly tex: TextureSet, private readonly sprites: SpriteSet) {}
 
@@ -88,6 +90,7 @@ export class WorldRenderer {
     this.castWalls(sim);
     this.castFlats(sim);
     this.drawObjects(sim, clock);
+    this.drawHunter(sim, clock);
   }
 
   /** Textura já misturada à neblina, em 16 níveis, calculada na primeira vez que aparece. */
@@ -155,7 +158,7 @@ export class WorldRenderer {
     this.camY = py - this.dirY * back;
     const bob = sim.airborne || sim.status !== 'running' ? 0 : Math.abs(Math.sin(sim.s * 2.6)) * 0.012;
     this.camZ = CAMERA_HEIGHT + bob + sim.z * 0.22 - (sim.duck > 0 ? 0.05 : 0);
-    this.focal = Math.min(this.w * 1.1, this.h * 0.9);
+    this.focal = Math.min(this.w * 1.2, this.h * 0.9);
     const portrait = this.h > this.w * 1.15;
     this.horizon = Math.round(this.h * (portrait ? 0.32 : 0.31) + Math.sin(clock * 70) * shake * 5);
   }
@@ -349,17 +352,17 @@ export class WorldRenderer {
       z: boss.active && !boss.dead ? Math.abs(Math.sin(boss.t * 7)) * 0.02 : 0,
       height: boss.def.height,
       bmp: this.frame(this.sprites.bosses[boss.id], boss.dead > 1.4 ? boss.dead - 1.4 : 0, boss.dead > 0 ? 1 : 0, boss.windup > 0, boss.t * (boss.active ? 6 : 1.5), 2),
-      flash: boss.pain > 0.05,
+      // Pisca de vez em quando: armas rápidas deixariam o chefe branco o tempo todo.
+      flash: boss.pain > 0.04 && Math.floor(boss.t * 24) % 5 === 0,
     };
   }
 
   private queuePlayer(list: Drawable[], sim: Sim, clock: number): void {
     const { sprites } = this;
     const p = sim.playerPosition();
-    const caught = sim.status === 'caught';
     const run = (['run0', 'run1', 'run2', 'run3'] as const)[Math.floor(sim.s * 2.4) & 3];
     const pose = sim.airborne ? 'jump' : sim.duck > 0 ? 'duck' : sim.status !== 'running' ? 'fall' : run;
-    const blink = sim.invulnerable > 0 && !caught && Math.floor(clock * 16) % 2 === 0;
+    const blink = sim.invulnerable > 0 && sim.status === 'running' && Math.floor(clock * 16) % 2 === 0;
     this.shadow(p.x, p.y, sim.z);
     this.queue(list, { ...p, z: sim.z - 0.01, height: 0.55, bmp: sprites.player[pose], ghost: blink });
 
@@ -371,18 +374,31 @@ export class WorldRenderer {
         z: sim.z + (sim.duck > 0 ? 0.2 : 0.42) - size / 2, height: size, bmp: sprites.muzzle[id], bright: true,
       });
     }
+  }
 
-    if (sim.menace > 0.03) {
-      // O perseguidor vem de trás da câmera e corre ao lado do jogador.
-      const away = 1 - sim.menace;
-      const back = caught ? 0.12 : 0.24 + away * 1.1;
-      const side = caught ? 0.12 : -0.33 - away * 0.1;
-      const stride = Math.floor(clock * 7) & 1;
-      this.queue(list, {
-        x: p.x - this.dirX * back - this.dirY * side, y: p.y - this.dirY * back + this.dirX * side,
-        z: caught ? 0 : stride * 0.02 - away * 0.2, height: 0.66,
-        bmp: caught ? sprites.hunterGrab : sprites.hunter[stride],
-      });
+  /**
+   * O perseguidor surge de baixo, no centro, debruçado sobre o jogador. Fica preso à tela e não
+   * ao corredor: assim nunca é cortado pelas paredes nem pelas bordas.
+   */
+  private drawHunter(sim: Sim, clock: number): void {
+    const caught = sim.status === 'caught';
+    if (sim.menace < 0.03 && !caught) return;
+    const { w, h } = this;
+    const bmp = caught ? this.sprites.hunterMaw : this.sprites.hunter[Math.floor(clock * 6) & 1];
+    if (caught) this.lunge = Math.min(1, this.lunge + 0.07);
+    else this.lunge = 0;
+    const width = Math.round(Math.min(w * 0.84, h * 0.56) * (caught ? 0.7 + this.lunge * 0.75 : 1));
+    const height = Math.round((width * bmp.h) / bmp.w);
+    const rise = caught ? 0.4 + this.lunge * 0.6 : sim.menace;
+    const top = Math.round(h - height * rise + (caught ? 0 : Math.abs(Math.sin(clock * 9)) * h * 0.025));
+    const left = Math.round((w - width) / 2);
+    const data = this.shade(bmp, 0);
+    for (let y = Math.max(0, top); y < Math.min(h, top + height); y++) {
+      const row = Math.floor(((y - top) / height) * bmp.h) * bmp.w;
+      for (let x = Math.max(0, left); x < Math.min(w, left + width); x++) {
+        const c = data[row + Math.floor(((x - left) / width) * bmp.w)];
+        if (c) this.pixels[y * w + x] = c;
+      }
     }
   }
 
@@ -421,7 +437,7 @@ export class WorldRenderer {
       for (let y = y0; y < y1; y++, v += step) {
         const c = data[Math.min(bmp.h - 1, v | 0) * bmp.w + u];
         if (!c || (b.ghost && (x + y) % 2)) continue;
-        pixels[y * w + x] = b.flash ? (c | 0xff606060) >>> 0 : c;
+        pixels[y * w + x] = b.flash ? (c | 0xff404040) >>> 0 : c;
       }
     }
   }

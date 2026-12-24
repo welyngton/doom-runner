@@ -212,6 +212,7 @@ export class GameScene extends Phaser.Scene {
         this.announce('CUIDADO! ELE ESTÁ LOGO ATRÁS', 2, COLORS.red);
         break;
       case 'caught':
+        this.controls.setVisible(false);
         audio.caught();
         navigator.vibrate?.([120, 60, 200]);
         this.shake = 1.5;

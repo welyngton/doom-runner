@@ -3,28 +3,28 @@ import { Rng } from '../core/rng';
 import { clay, Clay, glow, type Material } from './clay';
 import { bitmap, pack, type Bitmap } from './pixels';
 
-const SKIN = clay([0x2a120a, 0x7a4428, 0xc08058, 0xf0bc90]);
+const SKIN = clay([0x2a120a, 0x7a4428, 0xc08058, 0xf0bc90], 0.26);
 const HAIR = clay([0x140a04, 0x3e240e, 0x6e4520]);
-const ARMOR = clay([0x08120a, 0x1f4426, 0x3f7a42, 0x86c47c], 0.08);
-const PANTS = clay([0x14120c, 0x45402c, 0x6f6848, 0x968e68]);
+const ARMOR = clay([0x08120a, 0x1f4426, 0x3f7a42, 0x86c47c], 0.26);
+const PANTS = clay([0x14120c, 0x45402c, 0x6f6848, 0x968e68], 0.26);
 const BOOT = clay([0x080808, 0x262422, 0x4c4844]);
-const GUN = clay([0x060708, 0x26292c, 0x55595e, 0xa8adb2], 0.05);
+const GUN = clay([0x060708, 0x26292c, 0x55595e, 0xa8adb2], 0.14);
 const WOODEN = clay([0x1a0d04, 0x5a3516, 0x945f2c]);
-const HORN = clay([0x2c2418, 0x8a7a5c, 0xe8dcb8], 0.05);
+const HORN = clay([0x2c2418, 0x8a7a5c, 0xe8dcb8], 0.14);
 const TOOTH = clay([0x6a6048, 0xe0d8b8, 0xfffff0], 0.03);
-const HIDE = clay([0x1a0d06, 0x573820, 0x94683e, 0xcf9f68], 0.18);
-const RAGS = clay([0x10110c, 0x3a3a28, 0x5f5d40, 0x84805c], 0.16);
-const ZOMBIE = clay([0x181c10, 0x55603a, 0x8f9a66, 0xc4cc98], 0.16);
-const PINK = clay([0x2a0a0c, 0x853a3c, 0xc7716a, 0xf2b0a0], 0.16);
-const ORB = clay([0x140620, 0x44206a, 0x7a42a8, 0xbe8ae0], 0.14);
-const BARON = clay([0x2a0606, 0x842018, 0xc8483a, 0xf49a80], 0.15);
-const FUR = clay([0x0c0604, 0x33201a, 0x5c4034], 0.22);
-const CHROME = clay([0x0a0e14, 0x3c4a5a, 0x8596a6, 0xf0f8ff], 0.05);
-const IRON = clay([0x0c0c0e, 0x3a3b40, 0x6c6e74, 0xb4b6ba], 0.1);
-const OCHRE = clay([0x201004, 0x6e3f16, 0xb0752f, 0xe6b468], 0.18);
+const HIDE = clay([0x1a0d06, 0x573820, 0x94683e, 0xcf9f68], 0.42);
+const RAGS = clay([0x10110c, 0x3a3a28, 0x5f5d40, 0x84805c], 0.42);
+const ZOMBIE = clay([0x181c10, 0x55603a, 0x8f9a66, 0xc4cc98], 0.42);
+const PINK = clay([0x2a0a0c, 0x853a3c, 0xc7716a, 0xf2b0a0], 0.42);
+const ORB = clay([0x140620, 0x44206a, 0x7a42a8, 0xbe8ae0], 0.26);
+const BARON = clay([0x2a0606, 0x842018, 0xc8483a, 0xf49a80], 0.42);
+const FUR = clay([0x0c0604, 0x33201a, 0x5c4034], 0.42);
+const CHROME = clay([0x0a0e14, 0x3c4a5a, 0x8596a6, 0xf0f8ff], 0.14);
+const IRON = clay([0x0c0c0e, 0x3a3b40, 0x6c6e74, 0xb4b6ba], 0.14);
+const OCHRE = clay([0x201004, 0x6e3f16, 0xb0752f, 0xe6b468], 0.42);
 const BLOODY = clay([0x240000, 0x7a0808, 0xc01c14, 0xf06a50], 0.12);
-const ABYSS = clay([0x100204, 0x4a0a12, 0x8e1a20, 0xe05540], 0.18);
-const BONE = clay([0x2a2018, 0x86765c, 0xd4c6a4, 0xfff8e0], 0.1);
+const ABYSS = clay([0x100204, 0x4a0a12, 0x8e1a20, 0xe05540], 0.42);
+const BONE = clay([0x2a2018, 0x86765c, 0xd4c6a4, 0xfff8e0], 0.14);
 const MOUTH = clay([0x100000, 0x300404, 0x5a0c0c], 0.05);
 const RED_EYE = glow(0xff3010);
 const YELLOW_EYE = glow(0xffe040);
@@ -55,46 +55,74 @@ interface Body {
   head: Material;
   headSize?: number;
   hunch?: number;
+  /** Pernas de bode e garras. */
+  beast?: boolean;
+  /** Tronco coberto por armadura ou roupa. */
+  plated?: boolean;
 }
 
 /** Corpo bípede comum a zumbis, demônios e chefes. Devolve pontos de encaixe dos detalhes. */
 function biped(c: Clay, b: Body, p: Pose): { head: [number, number, number]; r: number; hands: [number, number, number][]; chest: number } {
   const k = b.k, w = b.bulk * k, sw = p.swing, lean = (p.pain ? -3 : b.hunch ?? 0) * k;
   for (const side of [-1, 1]) {
-    const z = side * sw * 5 * k, lift = Math.max(0, side * sw) * 2.5 * k;
-    const hip: [number, number, number] = [side * 4.6 * w, 25 * k, 0];
-    const knee: [number, number, number] = [side * 5.6 * w, 14 * k + lift, z * 0.7 + 1.5 * k];
-    const ankle: [number, number, number] = [side * 5.4 * w, 4 * k + lift, z];
-    c.limb(hip, 4.6 * w, knee, 3.4 * w, b.leg).limb(knee, 3.2 * w, ankle, 2.4 * w, b.shin);
-    c.ball(ankle[0] + side * 0.6 * k, 2.6 * k + lift, z + 1.8 * k, [3.4 * w, 2.6 * k, 4.8 * w], b.foot);
+    const z = side * sw * 6 * k, lift = Math.max(0, side * sw) * 4 * k;
+    const hip: [number, number, number] = [side * 4.4 * w, 25 * k, 0];
+    const knee: [number, number, number] = [side * 7.2 * w, 15.5 * k + lift, z * 0.6 + 4 * k];
+    if (b.beast) {
+      // Perna de bode: joelho para a frente, jarrete para trás, casco.
+      const hock: [number, number, number] = [side * 6 * w, 8.5 * k + lift, z - 4 * k];
+      const hoof: [number, number, number] = [side * 6.8 * w, 2 * k + lift, z + 1.5 * k];
+      c.limb(hip, 5.2 * w, knee, 3.6 * w, b.leg).limb(knee, 3 * w, hock, 1.9 * w, b.shin).limb(hock, 1.8 * w, hoof, 1.7 * w, b.shin);
+      c.slab(hoof[0], 1.8 * k + lift, hoof[2] + 1 * k, [2.9 * w, 2 * k, 3.4 * w], b.foot);
+      continue;
+    }
+    const ankle: [number, number, number] = [side * 6.4 * w, 4 * k + lift, z];
+    c.limb(hip, 4.6 * w, knee, 3 * w, b.leg).limb(knee, 3.1 * w, ankle, 2 * w, b.shin);
+    c.slab(ankle[0] + side * 0.8 * k, 2.4 * k + lift, z + 1.8 * k, [3.3 * w, 2.4 * k, 4.8 * w], b.foot);
   }
-  c.ball(0, 27 * k, 0, [7.6 * w, 5 * k, 5 * w], b.leg);
-  c.ball(0, 33 * k, lean * 0.4, [7.2 * w, 6 * k, 5 * w], b.torso);
-  c.ball(0, 41 * k, lean * 0.8, [9.4 * w, 7 * k, 6 * w], b.torso);
-  c.ball(-4.4 * w, 42.5 * k, 3 * w + lean, [4.6 * w, 3.8 * k, 3.4 * w], b.torso).ball(4.4 * w, 42.5 * k, 3 * w + lean, [4.6 * w, 3.8 * k, 3.4 * w], b.torso);
+  // Tronco em cunha: cintura fina, peito e ombros largos e caídos.
+  c.slab(0, 26 * k, 0, [6.6 * w, 3.6 * k, 4.4 * w], b.leg);
+  c.slab(0, 32 * k, lean * 0.3, [5.8 * w, 5 * k, 4.4 * w], b.torso);
+  c.slab(0, 38.5 * k, lean * 0.7, [8 * w, 4.4 * k, 5.6 * w], b.torso);
+  for (const s of [-1, 1]) {
+    c.slab(s * 5 * w, 43.5 * k, 2 * w + lean, [5 * w, 4 * k, 4.4 * w], b.torso);
+    c.limb([s * 2 * w, 49 * k, lean], 2.6 * w, [s * 10 * w, 45.5 * k, lean], 3 * w, b.torso);
+  }
+  // Costelas e barriga marcadas a sangue e sombra.
+  for (const y of b.plated ? [] : [30, 33.5, 37]) c.limb([-3.6 * w, y * k, 5.4 * w + lean * 0.6], 0.5, [3.6 * w, (y + 0.8) * k, 5.4 * w + lean * 0.6], 0.5, MOUTH);
   const hands: [number, number, number][] = [];
   for (const side of [-1, 1]) {
-    const shoulder: [number, number, number] = [side * 10.2 * w, 44 * k, lean];
+    const shoulder: [number, number, number] = [side * 10.6 * w, 43.5 * k, lean];
     const up = p.attack && side > 0, wide = p.pain ? 4 * k : 0;
-    const elbow: [number, number, number] = [side * (13 * w + wide), (up ? 47 : 35) * k + wide, (up ? 2 : side * sw * 2.4) * k + lean];
+    const elbow: [number, number, number] = [side * (14 * w + wide), (up ? 46 : 33.5) * k + wide, (up ? 2 : side * sw * 3) * k + lean];
     const hand: [number, number, number] = up
-      ? [side * 13 * w, 57 * k, 6 * k]
-      : [side * (13 * w + wide * 1.6), 27 * k + wide, (5 + side * -sw * 2.4) * k + lean];
-    c.ball(...shoulder, 4.3 * w, b.arm).limb(shoulder, 3.6 * w, elbow, 2.8 * w, b.arm).limb(elbow, 2.8 * w, hand, 2.2 * w, b.arm).ball(...hand, 2.7 * w, b.hand);
+      ? [side * 14 * w, 56 * k, 6 * k]
+      : [side * (12.6 * w + wide * 1.6), 23.5 * k + wide, (6 + side * -sw * 3) * k + lean];
+    c.slab(...shoulder, [3.7 * w, 3.6 * w, 3.7 * w], b.arm).limb(shoulder, 3.5 * w, elbow, 2 * w, b.arm);
+    c.limb(elbow, 2.7 * w, hand, 1.6 * w, b.arm).slab(...hand, 2.3 * w, b.hand);
+    // Garras.
+    if (b.beast) for (const f of [-1, 0, 1]) c.limb([hand[0] + f * 1.7 * w, hand[1] + (up ? 2 : -2) * w, hand[2] + 1], 0.9 * w, [hand[0] + f * 2.6 * w, hand[1] + (up ? 6 : -5.6) * w, hand[2] + 2.5], 0.5, HORN);
     hands.push(hand);
   }
-  const r = (b.headSize ?? 5.2) * k;
-  const head: [number, number, number] = [p.pain ? -2 * k : 0, 50 * k + r * 0.75 - Math.max(0, lean) * 0.5, lean * 1.3 + 1.5 * k];
-  c.limb([0, 47 * k, lean], 3 * w, head, r * 0.6, b.head).ball(...head, [r * 0.92, r * 1.12, r], b.head);
+  const r = (b.headSize ?? 4.8) * k;
+  const head: [number, number, number] = [p.pain ? -2 * k : 0, 49 * k + r * 0.7 - Math.max(0, lean) * 0.7, lean * 1.5 + 2 * k];
+  c.limb([0, 46.5 * k, lean], 3.4 * w, head, r * 0.7, b.head);
+  // Crânio de testa baixa e mandíbula quadrada.
+  c.slab(head[0], head[1] + r * 0.25, head[2], [r * 0.92, r * 0.8, r], b.head).slab(head[0], head[1] - r * 0.6, head[2] + r * 0.25, [r * 0.72, r * 0.5, r * 0.85], b.head);
+  c.slab(head[0], head[1] + r * 0.46, head[2] + r * 0.7, [r * 0.88, r * 0.2, r * 0.45], b.head);
   return { head, r, hands, chest: 42 * k };
 }
 
 type Painter = (p: Pose) => Clay;
 
-function face(c: Clay, h: [number, number, number], r: number, eye: Material, p: Pose, teeth = true): void {
-  for (const s of [-1, 1]) c.ball(h[0] + s * r * 0.4, h[1] + r * 0.16, h[2] + r * 0.86, Math.max(0.8, r * 0.19), eye);
-  c.ball(h[0], h[1] - r * 0.5, h[2] + r * 0.62, [r * 0.5, r * (p.attack || p.pain ? 0.42 : 0.24), r * 0.4], MOUTH);
-  if (teeth) for (const s of [-0.3, 0, 0.3]) c.ball(h[0] + s * r, h[1] - r * 0.34, h[2] + r * 1.02, Math.max(0.6, r * 0.12), TOOTH);
+function face(c: Clay, h: [number, number, number], r: number, eye: Material, p: Pose): void {
+  for (const s of [-1, 1]) {
+    c.slab(h[0] + s * r * 0.42, h[1] + r * 0.12, h[2] + r * 0.8, [r * 0.34, r * 0.26, r * 0.3], MOUTH);
+    c.ball(h[0] + s * r * 0.4, h[1] + r * 0.08, h[2] + r * 1.2, [r * 0.2, r * 0.13, 1], eye);
+  }
+  const open = r * (p.attack || p.pain ? 0.6 : 0.34);
+  c.slab(h[0], h[1] - r * 0.62, h[2] + r * 0.9, [r * 0.62, open, r * 0.4], MOUTH);
+  for (const s of [-0.5, -0.1, 0.4]) c.limb([h[0] + s * r, h[1] - r * 0.62 + open, h[2] + r * 1.4], 0.7, [h[0] + s * r, h[1] - r * 0.62 + open * 0.1, h[2] + r * 1.4], 0.5, TOOTH);
 }
 
 function horns(c: Clay, h: [number, number, number], r: number, spread: number, rise: number, m = HORN): void {
@@ -107,7 +135,7 @@ function horns(c: Clay, h: [number, number, number], r: number, spread: number, 
 
 const zombie: Painter = (p) => {
   const c = new Clay(56, 64);
-  const { head, r, hands } = biped(c, { k: 0.98, bulk: 0.94, leg: PANTS, shin: PANTS, foot: BOOT, torso: RAGS, arm: ZOMBIE, hand: ZOMBIE, head: ZOMBIE, hunch: 2 }, p);
+  const { head, r, hands } = biped(c, { k: 0.98, bulk: 0.94, leg: PANTS, shin: PANTS, foot: BOOT, torso: RAGS, arm: ZOMBIE, hand: ZOMBIE, head: ZOMBIE, hunch: 4, plated: true }, p);
   face(c, head, r, RED_EYE, p);
   c.ball(3, 38, 6, [3, 4, 2], BLOODY).ball(head[0] - 3, head[1] + 4, head[2] + 1, [2.6, 2, 2.6], BLOODY);
   c.limb([hands[0][0] + 3, 30, 9], 1.8, [hands[1][0] - 3, 32, 10], 1.4, GUN);
@@ -116,7 +144,7 @@ const zombie: Painter = (p) => {
 
 const imp: Painter = (p) => {
   const c = new Clay(60, 66);
-  const { head, r, hands } = biped(c, { k: 0.98, bulk: 1, leg: HIDE, shin: HIDE, foot: HIDE, torso: HIDE, arm: HIDE, hand: HIDE, head: HIDE, hunch: 3 }, p);
+  const { head, r, hands } = biped(c, { k: 0.98, bulk: 1, leg: HIDE, shin: HIDE, foot: HIDE, torso: HIDE, arm: HIDE, hand: HIDE, head: HIDE, hunch: 5, beast: true }, p);
   face(c, head, r, YELLOW_EYE, p);
   for (const s of [-1, 1]) {
     c.limb([s * 11, 47, 2], 1.6, [s * 17, 53, 3], 0.5, HORN).limb([s * 13, 38, 0], 1.3, [s * 19, 41, 0], 0.5, HORN);
@@ -134,7 +162,8 @@ const brute: Painter = (p) => {
     c.ball(s * 11.5, 3 + lift, z + 3, [5, 3, 6], HORN);
     c.limb([s * 17, 38, 4], 5, [s * 23, 28, 9], 3.4, PINK).limb([s * 23, 28, 9], 3.2, [s * 19, 21, 15], 2.4, PINK).ball(s * 19, 20, 16, 3, HORN);
   }
-  c.ball(0, 34, 0, [18, 16, 13], PINK).ball(0, 40, 6, [15, 13, 12], PINK);
+  c.slab(0, 32, 0, [17, 15, 13], PINK).slab(0, 42, 5, [14, 11, 12], PINK).limb([-17, 45, 0], 5, [17, 45, 0], 5, PINK);
+  for (const [x, y] of [[-12, 30], [12, 38], [-9, 48]]) c.limb([x, y, 17], 1.4, [x + 3, y - 7, 17], 0.6, BLOODY);
   const open = p.attack || p.pain ? 9 : 6.5;
   c.ball(0, 34, 14, [10.5, open, 5], MOUTH);
   for (let i = -3; i <= 3; i++) {
@@ -182,7 +211,7 @@ const orb: Painter = (p) => {
 
 const baron: Painter = (p) => {
   const c = new Clay(80, 88);
-  const { head, r, hands } = biped(c, { k: 1.26, bulk: 1.12, leg: FUR, shin: FUR, foot: HORN, torso: BARON, arm: BARON, hand: BARON, head: BARON }, p);
+  const { head, r, hands } = biped(c, { k: 1.26, bulk: 1.12, leg: FUR, shin: FUR, foot: HORN, torso: BARON, arm: BARON, hand: BARON, head: BARON, hunch: 2, beast: true }, p);
   face(c, head, r, GREEN_EYE, p);
   horns(c, head, r, 12, 11);
   if (p.attack) c.ball(hands[1][0], hands[1][1] + 1, hands[1][2] + 3, 6, glow(0x38c840)).ball(hands[1][0], hands[1][1] + 1, hands[1][2] + 6, 3.6, glow(0xe0ffc0));
@@ -191,10 +220,11 @@ const baron: Painter = (p) => {
 
 const butcher: Painter = (p) => {
   const c = new Clay(108, 104);
-  const { head, r, hands } = biped(c, { k: 1.5, bulk: 1.3, leg: PANTS, shin: PINK, foot: BOOT, torso: PINK, arm: PINK, hand: PINK, head: PINK, headSize: 5.6 }, p);
+  const { head, r, hands } = biped(c, { k: 1.5, bulk: 1.3, leg: PANTS, shin: PINK, foot: BOOT, torso: PINK, arm: PINK, hand: PINK, head: PINK, headSize: 5, hunch: 4, plated: true }, p);
   face(c, head, r, RED_EYE, p);
   horns(c, head, r, 11, 6);
-  c.ball(0, 48, 5, [15, 13, 12], PINK).ball(0, 44, 10, [12, 15, 8.6], RAGS);
+  c.slab(0, 50, 5, [16, 13, 12], PINK).slab(0, 42, 11, [12, 17, 8.6], RAGS);
+  for (const [x, y] of [[-9, 60], [8, 56], [2, 34]]) c.limb([x, y, 19], 1.6, [x + 5, y - 12, 19], 0.8, BLOODY);
   c.ball(-4, 46, 17.6, [4, 6, 1.6], BLOODY).ball(5, 39, 17, [3, 5, 1.8], BLOODY);
   // Cutelo gigante.
   const [hx, hy, hz] = hands[1];
@@ -205,11 +235,11 @@ const butcher: Painter = (p) => {
 
 const tyrant: Painter = (p) => {
   const c = new Clay(116, 110);
-  const { head, r, hands } = biped(c, { k: 1.58, bulk: 1.24, leg: FUR, shin: IRON, foot: IRON, torso: OCHRE, arm: OCHRE, hand: OCHRE, head: OCHRE }, p);
+  const { head, r, hands } = biped(c, { k: 1.58, bulk: 1.24, leg: FUR, shin: IRON, foot: IRON, torso: OCHRE, arm: OCHRE, hand: OCHRE, head: OCHRE, hunch: 3, plated: true }, p);
   face(c, head, r, RED_EYE, p);
   horns(c, head, r, 15, 13);
-  c.ball(0, 50, 5, [9, 8, 8], IRON).ball(0, 50, 12.6, 3, p.attack ? glow(0xffe080) : glow(0xd02010));
-  for (const s of [-1, 1]) c.ball(s * 20, 71, 0, [8, 6.4, 8], IRON).limb([s * 21, 75, 1], 2, [s * 25, 84, 2], 0.6, HORN);
+  c.slab(0, 64, 4, [18, 8, 9], IRON).slab(0, 50, 5, [10, 8, 8], IRON).ball(0, 50, 12.6, 3, p.attack ? glow(0xffe080) : glow(0xd02010));
+  for (const s of [-1, 1]) c.slab(s * 21, 71, 1, [8, 6.4, 9], IRON).limb([s * 21, 75, 1], 2, [s * 25, 84, 2], 0.6, HORN);
   // Braço-canhão.
   const [hx, hy, hz] = hands[0];
   c.limb([hx, hy + 9, hz], 6, [hx, hy - 3, hz + 7], 6.8, IRON).ball(hx, hy - 4, hz + 12, 4.6, p.attack ? glow(0xff9020) : MOUTH);
@@ -226,7 +256,7 @@ const widow: Painter = (p) => {
     });
     c.limb([s * 9, 28, 14], 3, [s * 9, 25, 26], 3, GUN).ball(s * 9, 24.6, 28, 2.4, p.attack ? glow(0xffd050) : MOUTH);
   }
-  c.ball(0, 36, 0, [21, 11, 17], IRON).ball(0, 32, 12, [13, 7, 8], CHROME);
+  c.slab(0, 36, 0, [21, 9, 17], IRON).slab(0, 31, 12, [13, 6, 8], CHROME);
   c.ball(0, 56, 0, [21, 19, 18], PINK);
   const brain = new Rng(77);
   for (let i = 0; i < 30; i++) {
@@ -255,7 +285,7 @@ const overlord: Painter = (p) => {
       }
     }
   }
-  const { head, r, hands } = biped(c, { k: 1.72, bulk: 1.24, leg: ABYSS, shin: FUR, foot: HORN, torso: ABYSS, arm: ABYSS, hand: ABYSS, head: BONE, headSize: 5.8 }, p);
+  const { head, r, hands } = biped(c, { k: 1.72, bulk: 1.24, leg: ABYSS, shin: FUR, foot: HORN, torso: ABYSS, arm: ABYSS, hand: ABYSS, head: BONE, headSize: 5.6, hunch: 2, beast: true }, p);
   face(c, head, r, YELLOW_EYE, p);
   horns(c, head, r, 19, 13);
   for (let i = 0; i < 4; i++) for (const s of [-1, 1]) c.limb([s * 2, 74 - i * 6, 13], 1.5, [s * 11, 77 - i * 6, 9], 1, BONE);
@@ -319,28 +349,69 @@ function marine(frame: PlayerFrame): Bitmap {
     c.limb(hip, 5, knee, 3.9, PANTS).limb(knee, 3.6, foot, 2.9, PANTS).ball(foot[0], foot[1] - 1, foot[2] + 1, [3.6, 3.2, 5], BOOT);
   }
   const y = base;
-  c.ball(0, y + 2, 0, [8, 4.6, 5.4], PANTS).limb([-6.5, y + 5, 0], 2.4, [6.5, y + 5, 0], 2.4, BOOT);
-  c.ball(0, y + 11, 0, [8.6, 7.4, 6], ARMOR).ball(0, y + 17, 0, [11, 7, 6.6], ARMOR);
-  // Mochila e tubo de munição.
-  c.ball(0, y + 14, -6, [6.4, 7.4, 3.6], IRON).limb([-3, y + 9, -8.6], 1.4, [-3, y + 19, -8.6], 1.4, glow(0x48d060)).limb([3, y + 9, -8.6], 1.4, [3, y + 19, -8.6], 1.4, GUN);
+  c.slab(0, y + 2, 0, [7.4, 4.2, 5], PANTS).slab(0, y + 6, 0, [7.8, 1.8, 5.6], BOOT);
+  c.slab(0, y + 11, 0, [7.6, 5, 5.6], ARMOR).slab(0, y + 17.5, 0, [10.6, 5.6, 6.4], ARMOR);
+  // Mochila gasta e tubo de munição.
+  c.slab(0, y + 14, -6, [5.8, 6.6, 3.6], IRON).limb([-3, y + 10, -9.6], 1, [-3, y + 18, -9.6], 1, glow(0x3cb050)).limb([3, y + 9, -9.6], 1.4, [3, y + 19, -9.6], 1.4, GUN);
   for (const s of [-1, 1]) {
-    c.ball(s * 11.6, y + 20.5, 0, [4.8, 4.2, 5], ARMOR);
-    const elbow: [number, number, number] = [s * 15.4, y + 12, 4];
-    c.limb([s * 12, y + 19, 0], 3.5, elbow, 3, SKIN).limb(elbow, 3, [s * 9, y + 14, 12], 2.6, SKIN);
-    c.ball(s * 14.6, y + 12.5, 5.5, 3.2, BOOT);
+    c.slab(s * 12, y + 20.5, 0, [4.6, 3.8, 5], ARMOR);
+    const elbow: [number, number, number] = [s * 16, y + 11.5, 3];
+    c.limb([s * 12.6, y + 18, 0], 3.2, elbow, 2.5, SKIN).limb(elbow, 2.7, [s * 9, y + 14, 12], 2.2, SKIN);
+    c.slab(s * 14.8, y + 12, 5.5, [2.6, 2.8, 3], BOOT);
   }
-  c.limb([0, y + 22, 0], 3.6, [0, y + 26, 1], 3.4, SKIN);
-  c.ball(0, y + 29.5, 1, [5.4, 6.2, 5.8], HAIR).ball(-5.2, y + 28, 1.6, [1.4, 2, 1.6], SKIN).ball(5.2, y + 28, 1.6, [1.4, 2, 1.6], SKIN);
+  c.limb([0, y + 22, 0], 3.4, [0, y + 25, 1], 3.2, SKIN);
+  // Capacete amassado, com a faixa do visor dando a volta.
+  c.slab(0, y + 29.5, 1, [5.6, 5.8, 6], ARMOR).slab(0, y + 27.4, 1, [6, 1.5, 6.4], BOOT).slab(0, y + 33.4, 0, [1.6, 1.8, 5.6], IRON);
+  c.limb([2, y + 21, -6.6], 1, [6, y + 12, -6.6], 0.6, BLOODY);
   return c.bake(3);
 }
 
-/** O perseguidor aparece de costas para a câmera, correndo atrás do jogador. */
-function hunter(swing: number, grab: boolean): Bitmap {
-  const c = new Clay(92, 100, Math.PI);
-  const { head, r } = biped(c, { k: 1.42, bulk: 1.24, leg: FUR, shin: FUR, foot: HORN, torso: ABYSS, arm: ABYSS, hand: HORN, head: ABYSS, hunch: 5 }, { swing, attack: grab, pain: false });
-  horns(c, head, r, 14, 12);
-  for (let i = 0; i < 6; i++) c.limb([0, 40 + i * 6, -7], 2.4, [0, 43 + i * 6, -14], 0.6, HORN);
+/** O perseguidor visto por trás, debruçado sobre o jogador: ombros, espinhos, chifres e garras. */
+function hunterBack(reach: number): Bitmap {
+  const c = new Clay(132, 96, 0, 0);
+  for (const s of [-1, 1]) {
+    const r = s * reach * 4;
+    c.slab(s * 19, 17, 0, [19, 20, 12], ABYSS).slab(s * 31, 29, 2, [10, 9, 9], ABYSS);
+    const elbow: [number, number, number] = [s * 52, 27 + r, 4];
+    const hand: [number, number, number] = [s * 45, 54 + r, 0];
+    c.limb([s * 34, 29, 2], 8, elbow, 5, ABYSS).limb(elbow, 6.4, hand, 3.4, ABYSS).slab(...hand, [5, 4.4, 4], ABYSS);
+    c.limb([elbow[0], elbow[1] - 2, 5], 2.4, [elbow[0] + s * 8, elbow[1] - 10, 3], 0.6, HORN);
+    for (const f of [-1.2, -0.2, 0.8]) c.limb([hand[0] - f * s * 4, hand[1] + 3, 1], 1.7, [hand[0] - s * (7 + f * 5), hand[1] + 16 - Math.abs(f) * 3, 3], 0.6, HORN);
+    // Músculos rasgados das costas.
+    for (const y of [10, 19, 28]) c.limb([s * 7, y, 13], 1.3, [s * (25 - y * 0.2), y + 6, 11], 0.7, BLOODY);
+    c.limb([s * 28, 36, 6], 2.6, [s * 33, 48, 5], 0.7, HORN);
+  }
+  c.slab(0, 24, 3, [14, 20, 12], FUR).slab(0, 47, 4, [10, 9, 9], FUR);
+  for (let i = 0; i < 5; i++) c.slab(0, 6 + i * 9, 15, [3, 2.6, 3], BONE).limb([0, 6 + i * 9, 16], 2, [0, 13 + i * 9, 22], 0.6, HORN);
+  for (const s of [-1, 1]) {
+    c.limb([s * 7, 53, 4], 4, [s * 23, 58, 4], 3.4, HORN).limb([s * 23, 58, 4], 3.4, [s * 31, 71, 5], 2.4, HORN).limb([s * 31, 71, 5], 2.4, [s * 25, 89, 6], 0.6, HORN);
+  }
   return c.bake(8);
+}
+
+/** O bote: a cara do monstro enche a tela quando ele pega o jogador. */
+function hunterMaw(): Bitmap {
+  const c = new Clay(132, 122, 0, 0);
+  for (const s of [-1, 1]) {
+    c.slab(s * 34, 22, -8, [22, 22, 12], ABYSS);
+    c.limb([s * 48, 28, 0], 8, [s * 54, 52, 8], 6, ABYSS).slab(s * 50, 60, 12, [8, 7, 5], ABYSS);
+    for (const f of [-1, 0, 1]) c.limb([s * (50 + f * 5), 65, 15], 2.4, [s * (43 + f * 8), 84 - Math.abs(f) * 4, 20], 0.7, HORN);
+    c.limb([s * 13, 84, 2], 5.6, [s * 33, 90, 2], 4.6, HORN).limb([s * 33, 90, 2], 4.6, [s * 42, 104, 3], 3, HORN).limb([s * 42, 104, 3], 3, [s * 34, 120, 4], 0.8, HORN);
+  }
+  // Crânio exposto, com restos de carne.
+  c.slab(0, 72, 4, [22, 18, 16], BONE).slab(0, 54, 6, [16, 12, 14], BONE).slab(0, 24, 4, [17, 9, 14], ABYSS);
+  for (const s of [-1, 1]) {
+    c.slab(s * 9.5, 68, 17, [7, 6, 4], MOUTH).ball(s * 9, 67, 22, [2.8, 2, 2], RED_EYE).ball(s * 9, 67, 24, [1, 1.6, 1], YELLOW_EYE);
+    c.limb([s * 3, 76, 21], 3, [s * 18, 82, 17], 2.4, ABYSS).limb([s * 17, 60, 12], 3.4, [s * 16, 28, 12], 3.6, ABYSS);
+    c.limb([s * 13, 88, 16], 1.6, [s * 15, 73, 18], 0.8, BLOODY);
+  }
+  c.slab(0, 57, 20, [3, 3.6, 2], MOUTH).slab(0, 38, 14, [15, 13, 5], MOUTH);
+  for (let i = -3; i <= 3; i++) {
+    const long = Math.abs(i) === 2 ? 1.5 : 1;
+    c.limb([i * 4.4, 51, 21], 2.1, [i * 4.2, 51 - 9 * long, 23], 0.6, TOOTH).limb([i * 4.2, 27, 21], 2, [i * 4, 27 + 8 * long, 23], 0.6, TOOTH);
+  }
+  c.limb([-5, 50, 24], 0.8, [-6, 30, 24], 0.6, BLOODY).limb([7, 28, 24], 1.2, [8, 12, 22], 0.8, BLOODY);
+  return c.bake(9);
 }
 
 const WEAPON_PAINTERS: Record<WeaponId, (c: Clay) => void> = {
@@ -370,7 +441,7 @@ export type Mood = 'calm' | 'angry' | 'hurt' | 'happy' | 'dead';
 
 /** Rosto do fuzileiro para a barra de status. */
 function portrait(mood: Mood): Bitmap {
-  const c = new Clay(26, 28, 0, 0);
+  const c = new Clay(26, 28, 0, 0, 1);
   c.ball(0, -1, -3, [13, 6, 6], ARMOR).limb([0, 3, 0], 5, [0, 8, 0], 5, SKIN);
   c.ball(0, 14, 0, [9, 11.4, 9], SKIN).ball(0, 21, -1.4, [9.6, 6.4, 9], HAIR).ball(0, 7.4, 3, [6, 4, 5.6], SKIN);
   const white = glow(0xf0e8d8), pupil = glow(mood === 'hurt' ? 0x902010 : 0x203848);
@@ -434,7 +505,7 @@ function wave(seed: number, tall: boolean): Bitmap {
 }
 
 function crystal(k: number): Bitmap {
-  const c = new Clay(18, 22, k * 0.8);
+  const c = new Clay(18, 22, k * 0.8, 1, 1);
   const m = clay([0x052a38, 0x0c7a98, 0x38d0e8, 0xe8ffff], 0.04);
   for (let i = 0; i < 9; i++) c.ball(0, 3 + i * 1.8, 0, [1 + Math.min(i, 8 - i) * 1.3, 1.8, 1 + Math.min(i, 8 - i) * 0.6], m);
   return c.bake(4);
@@ -445,7 +516,7 @@ export interface SpriteSet {
   bosses: Record<BossId, FrameSet>;
   player: Record<PlayerFrame, Bitmap>;
   hunter: Bitmap[];
-  hunterGrab: Bitmap;
+  hunterMaw: Bitmap;
   weapons: Record<WeaponId, Bitmap>;
   faces: Record<Mood, Bitmap>;
   shots: Record<WeaponId, Bitmap>;
@@ -467,7 +538,7 @@ export function buildSprites(): SpriteSet {
   const run = (keys: readonly PlayerFrame[]): Record<PlayerFrame, Bitmap> =>
     Object.fromEntries(keys.map((k) => [k, marine(k)])) as Record<PlayerFrame, Bitmap>;
   const gun = (id: WeaponId): Bitmap => {
-    const c = new Clay(48, 32);
+    const c = new Clay(48, 32, 0, 1, 1);
     WEAPON_PAINTERS[id](c);
     return c.bake(2);
   };
@@ -481,8 +552,8 @@ export function buildSprites(): SpriteSet {
     },
     bosses: { butcher: frames(butcher, 21), tyrant: frames(tyrant, 22), widow: frames(widow, 23), overlord: frames(overlord, 24) },
     player: run(['run0', 'run1', 'run2', 'run3', 'jump', 'duck', 'fall']),
-    hunter: [hunter(1, false), hunter(-1, false)],
-    hunterGrab: hunter(0, true),
+    hunter: [hunterBack(1), hunterBack(-1)],
+    hunterMaw: hunterMaw(),
     weapons: { pistol: gun('pistol'), shotgun: gun('shotgun'), chaingun: gun('chaingun'), plasma: gun('plasma'), rocket: gun('rocket'), cannon: gun('cannon') },
     faces: { calm: portrait('calm'), angry: portrait('angry'), hurt: portrait('hurt'), happy: portrait('happy'), dead: portrait('dead') },
     shots: { pistol: bullet, shotgun: splatter(14, 5, [0xffd040, 0xffffd0, 0xd08010], 0.8), chaingun: bullet, plasma: blob(14, 3, PLASMA), rocket: blob(14, 4, FIRE), cannon: blob(20, 6, [0x801004, 0xff4010, 0xffb030, 0xffffff]) },
