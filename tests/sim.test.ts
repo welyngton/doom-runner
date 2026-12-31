@@ -76,3 +76,42 @@ describe('perseguição', () => {
     expect(sim.status).toBe('caught');
   });
 });
+
+describe('gestos', () => {
+  /** Leva a corrida até perto da primeira esquina, sem virar. */
+  const nearCorner = (seconds: number): Sim => {
+    const sim = new Sim(1);
+    const { segment } = sim;
+    while (segment.s0 + segment.len - sim.s > sim.def.speed * seconds) {
+      const input = botInput(sim);
+      input.left = input.right = false;
+      sim.step(1 / 60, input);
+    }
+    return sim;
+  };
+
+  it('deslizar pouco antes da janela da esquina ainda faz a curva', () => {
+    const sim = nearCorner(1.1);
+    sim.swipeSide(sim.segment.turn as -1 | 1);
+    play(sim, idle, 1.3);
+    expect(sim.segIndex).toBe(1);
+    expect(sim.chase).toBe(0);
+  });
+
+  it('deslizar para o lado errado não faz a curva', () => {
+    const sim = nearCorner(0.6);
+    sim.swipeSide(-sim.segment.turn as -1 | 1);
+    play(sim, idle, 0.9);
+    expect(sim.events.some((e) => e.type === 'stumble' && e.cause === 'wall')).toBe(true);
+  });
+
+  it('arrastar leva o personagem para o lado e respeita a parede', () => {
+    const sim = new Sim(1);
+    sim.dragSide(0.2);
+    play(sim, idle, 0.3);
+    expect(sim.lat).toBeCloseTo(0.2, 2);
+    sim.dragSide(5);
+    play(sim, idle, 0.4);
+    expect(sim.lat).toBeCloseTo(0.3, 2);
+  });
+});

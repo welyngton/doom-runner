@@ -13,6 +13,12 @@ import { BAR_HEIGHT, Hud } from './hud';
 const PROMPTS: Record<Action, [string, string]> = {
   jump: ['PULE!', '↑'], duck: ['ABAIXE!', '↓'], left: ['VIRE!', '←'], right: ['VIRE!', '→'], fire: ['ATIRE!', 'ESPAÇO'],
 };
+const SWIPES: Record<Action, string> = {
+  jump: 'DESLIZE PARA CIMA', duck: 'DESLIZE PARA BAIXO', left: 'DESLIZE PARA A ESQUERDA',
+  right: 'DESLIZE PARA A DIREITA', fire: 'SEGURE O BOTÃO FOGO',
+};
+/** Direção em que a seta do tutorial anda na tela. */
+const ARROW: Record<Action, [number, number]> = { jump: [0, -1], duck: [0, 1], left: [-1, 0], right: [1, 0], fire: [0, 0] };
 const STEP = 1 / 60;
 
 interface Dialog { title: string; color: number; body: string; buttons: [string, () => void][] }
@@ -26,6 +32,7 @@ export class GameScene extends Phaser.Scene {
   private banner!: Text;
   private hint!: Text;
   private hintKey!: Text;
+  private arrow!: Phaser.GameObjects.Graphics;
   private pauseButton?: Phaser.GameObjects.Container;
   private dialog: Dialog | null = null;
   private dialogItems: Phaser.GameObjects.GameObject[] = [];
@@ -52,10 +59,11 @@ export class GameScene extends Phaser.Scene {
 
     this.view = stage().attach(this);
     this.hud = new Hud(this);
-    this.controls = new Controls(this, () => this.layout());
+    this.controls = new Controls(this, this.sim, () => this.layout());
     this.banner = centered(this, 0, 0, '', COLORS.gold).setDepth(9);
     this.hint = centered(this, 0, 0, '', COLORS.gold, 2).setDepth(9);
     this.hintKey = centered(this, 0, 0, '', COLORS.bone).setDepth(9);
+    this.arrow = this.swipeArrow();
     this.layout();
     this.announce(`FASE ${this.level + 1}: ${this.sim.def.name}\n${this.sim.def.subtitle}`, 3);
     audio.play(this.level + 1, 112 + this.level * 5);
@@ -247,7 +255,7 @@ export class GameScene extends Phaser.Scene {
       // Passos curtos e fixos mantêm as colisões iguais em telas de 30, 60 ou 144 Hz.
       const steps = Math.max(1, Math.ceil(real / STEP - 0.01));
       for (let i = 0; i < steps; i++) sim.step(real / steps, input);
-      this.controls.paint(input, sim.prompt, Math.floor(this.clock * 6) % 2 === 0);
+      this.controls.paint(input, sim.prompt === 'fire' && Math.floor(this.clock * 6) % 2 === 0);
     } else if (sim.status !== 'running') {
       this.clock += real;
       this.endTime += real;
@@ -274,11 +282,30 @@ export class GameScene extends Phaser.Scene {
     stage().draw(sim, this.clock, this.shake, color, amount);
   }
 
+  /** Seta apontada para cima, montada em degraus para combinar com os pixels. */
+  private swipeArrow(): Phaser.GameObjects.Graphics {
+    const g = this.add.graphics().setDepth(9).setVisible(false);
+    for (const [color, grow] of [[0x000000, 2], [COLORS.gold, 0]]) {
+      g.fillStyle(color);
+      for (let i = 0; i < 7; i++) g.fillRect(-2 - i * 2 - grow, -17 + i * 2 - grow, 4 + i * 4 + grow * 2, 2 + grow * 2);
+      g.fillRect(-5 - grow, -3 - grow, 10 + grow * 2, 18 + grow * 2);
+    }
+    return g;
+  }
+
   private updateHint(prompt: Action | null): void {
     const [label, key] = prompt ? PROMPTS[prompt] : ['', ''];
+    // No toque, uma seta grande mostra o caminho do dedo.
+    const swiping = this.controls.touch && prompt !== null && prompt !== 'fire';
+    this.arrow.setVisible(swiping);
+    if (swiping) {
+      const [dx, dy] = ARROW[prompt], run = ((this.clock * 1.6) % 1) * 32 - 16;
+      this.arrow.setAngle(dx * 90 + (dy > 0 ? 180 : 0)).setPosition(
+        Math.round(this.scale.width / 2 + dx * run), Math.round((this.scale.height - BAR_HEIGHT) * 0.62 + dy * run));
+    }
     if (this.hint.text === label && (!label || this.hintKey.getData('key') === key)) return;
     this.hint.setText(label);
-    this.hintKey.setText(label ? (this.controls.touch ? 'TOQUE NO BOTÃO ACESO' : `TECLA ${key}`) : '').setData('key', key);
+    this.hintKey.setText(label ? (this.controls.touch ? SWIPES[prompt!] : `TECLA ${key}`) : '').setData('key', key);
     if (label) this.banner.setText('');
     this.placeTexts();
   }

@@ -112,7 +112,7 @@ export class MenuScene extends Phaser.Scene {
     const width = Math.min(w - 16, 330);
     const touch = this.sys.game.device.input.touch;
     const keys = touch
-      ? 'USE OS BOTÕES DA TELA.\nSEGURE FOGO PARA ATIRAR SEM PARAR.'
+      ? 'DESLIZE O DEDO EM QUALQUER LUGAR:\n↑ PULAR   ↓ ABAIXAR\n← → ANDAR E VIRAR\nSEGURE FOGO PARA ATIRAR.'
       : '← → OU A D: ANDAR E VIRAR\n↑ OU W: PULAR\n↓ OU S: ABAIXAR\nESPAÇO: ATIRAR\nP: PAUSA   M: SOM';
     const body = wrap(`${keys}\n\nVIRE NAS SETAS AMARELAS.\nPULE O QUE É BAIXO E ABAIXE NO QUE É ALTO.\nSE ESBARRAR, O MONSTRO COLA EM VOCÊ POR 10 SEGUNDOS.\nOUTRO ESBARRÃO NESSE TEMPO E ELE TE PEGA.`, width);
     const height = body.split('\n').length * 12;

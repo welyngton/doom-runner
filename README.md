@@ -9,10 +9,10 @@ Jogo de corrida em corredor, em terceira pessoa, com visual de FPS dos anos 90. 
 
 | Ação | Computador | Celular e tablet |
 | --- | --- | --- |
-| Andar para os lados e virar nas esquinas | `←` `→` ou `A` `D` | setas na tela |
-| Pular | `↑` ou `W` | seta para cima |
-| Abaixar | `↓` ou `S` | seta para baixo |
-| Atirar (segure) | `Espaço` | FOGO |
+| Andar para os lados e virar nas esquinas | `←` `→` ou `A` `D` | deslizar ou arrastar para o lado |
+| Pular | `↑` ou `W` | deslizar para cima |
+| Abaixar | `↓` ou `S` | deslizar para baixo |
+| Atirar (segure) | `Espaço` | segurar FOGO |
 | Pausa / som | `P` ou `Esc` / `M` | botão no canto |
 
 - Há um caminho só. Obstáculo baixo se pula, obstáculo alto se passa abaixado, monstro se derruba a tiro.

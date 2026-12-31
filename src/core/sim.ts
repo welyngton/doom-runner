@@ -14,6 +14,10 @@ const JUMP_SPEED = 3.25;
 const GRAVITY = 10.4;
 const DUCK_SECONDS = 0.62;
 const LATERAL_SPEED = 1.7;
+/** Velocidade máxima com que o personagem acompanha o dedo. */
+const DRAG_SPEED = 3.2;
+/** Um gesto para o lado feito pouco antes da esquina ainda vale para a curva. */
+const SWIPE_MEMORY = 0.5;
 const SHOT_RANGE = 11;
 /** O quanto o jogador ainda pode passar do centro da esquina antes de bater na parede. */
 const OVERRUN = 0.34;
@@ -100,6 +104,8 @@ export class Sim {
   private slowdown = 1;
   private previous: Input = { left: false, right: false, up: false, down: false, fire: false };
   private bufferedJump = 0;
+  private swipe: { dir: -1 | 1; time: number } | null = null;
+  private drag = 0;
 
   constructor(readonly levelIndex: number) {
     this.def = LEVELS[levelIndex];
@@ -150,6 +156,16 @@ export class Sim {
     const seg = this.segment;
     const p = Sim.place(seg, this.s + this.over, 0);
     return { x: p.x + Math.cos(this.yaw) * this.lat, y: p.y + Math.sin(this.yaw) * this.lat };
+  }
+
+  /** Gesto para o lado: vira na próxima esquina, se ela estiver perto. */
+  swipeSide(dir: -1 | 1): void {
+    this.swipe = { dir, time: SWIPE_MEMORY };
+  }
+
+  /** Arrasto do dedo, em células: o personagem acompanha dentro do corredor. */
+  dragSide(amount: number): void {
+    this.drag = Math.max(-LANE_LIMIT * 2, Math.min(LANE_LIMIT * 2, this.drag + amount));
   }
 
   step(realDt: number, input: Input): void {
@@ -229,14 +245,20 @@ export class Sim {
     const corner = seg.s0 + seg.len;
     const window = Math.max(1.7, this.def.speed * 0.8);
     const turning = seg.turn !== 0 && corner - this.s < window;
+    if (this.swipe && (this.swipe.time -= dt) <= 0) this.swipe = null;
     if (turning) {
+      this.drag = 0;
+      if (this.swipe) this.queuedTurn = this.swipe.dir;
+      this.swipe = null;
       if (pressed.left || (input.left && !input.right)) this.queuedTurn = -1;
       if (pressed.right || (input.right && !input.left)) this.queuedTurn = 1;
       this.lat *= Math.exp(-dt * 5);
     } else {
       this.queuedTurn = 0;
+      const drag = Math.max(-DRAG_SPEED * dt, Math.min(DRAG_SPEED * dt, this.drag));
+      this.drag -= drag;
       const dir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
-      this.lat = Math.max(-LANE_LIMIT, Math.min(LANE_LIMIT, this.lat + dir * LATERAL_SPEED * dt));
+      this.lat = Math.max(-LANE_LIMIT, Math.min(LANE_LIMIT, this.lat + dir * LATERAL_SPEED * dt + drag));
     }
 
     const advance = this.speed * dt;
